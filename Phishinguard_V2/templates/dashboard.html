@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics | Phishinguard</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link href="{{ url_for('static', filename='css/sidebar.css') }}" rel="stylesheet">
+    <style>
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar-premium { width: 280px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-right: 1px solid var(--glass-border); padding: 2rem; position: fixed; height: 100vh; }
+        .main-content { margin-left: 280px; padding: 2rem; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; color: var(--text-muted); text-decoration: none; border-radius: 0.75rem; margin-bottom: 0.5rem; transition: all 0.3s ease; }
+        .nav-item:hover, .nav-item.active { background: var(--glass); color: var(--primary); }
+        
+        .activity-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 0.5rem;
+        }
+
+        .activity-table th {
+            text-align: left;
+            padding: 1rem;
+            color: var(--text-muted);
+        }
+
+        .activity-table td {
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.02);
+            border-top: 1px solid var(--glass-border);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .activity-table tr td:first-child { border-left: 1px solid var(--glass-border); border-radius: 0.75rem 0 0 0.75rem; }
+        .activity-table tr td:last-child { border-right: 1px solid var(--glass-border); border-radius: 0 0.75rem 0.75rem 0; }
+
+        .status-pill {
+            padding: 0.2rem 0.6rem;
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .status-phishing { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+        .status-legit { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+    </style>
+</head>
+<body>
+    <div class="layout">
+{% include '_sidebar.html' %}
+
+        <main class="main-content">
+            <header class="mb-4">
+                <h1 class="animate-fade-in">System Analytics</h1>
+                <p class="text-muted">Global threat detection statistics and recent activity.</p>
+            </header>
+
+            <div class="stats-grid mb-4">
+                <div class="glass-card stat-card animate-fade-in">
+                    <i class='bx bxs-virus stat-icon' style="color: var(--danger);"></i>
+                    <div class="text-muted">Phishing Sites</div>
+                    <div class="stat-value">{{phishing_count}}</div>
+                </div>
+                <div class="glass-card stat-card animate-fade-in" style="animation-delay: 0.1s;">
+                    <i class='bx bxs-check-shield stat-icon' style="color: var(--success);"></i>
+                    <div class="text-muted">Legitimate Sites</div>
+                    <div class="stat-value">{{legit_count}}</div>
+                </div>
+                <div class="glass-card stat-card animate-fade-in" style="animation-delay: 0.2s;">
+                    <i class='bx bxs-message-rounded-dots stat-icon'></i>
+                    <div class="text-muted">User Insights</div>
+                    <div class="stat-value">{{comment_count}}</div>
+                </div>
+            </div>
+
+            <div class="glass-card animate-fade-in" style="animation-delay: 0.3s;">
+                <h3 class="mb-4">Recent Scan Activity</h3>
+                <table class="activity-table">
+                    <thead>
+                        <tr>
+                            <th>Scanner</th>
+                            <th>Target URL</th>
+                            <th>Detection Time</th>
+                            <th>Result</th>
+                            <th>Risk Level</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for url_info in latest_urls %}
+                        <tr>
+                            <td><strong>{{ url_info[0] }}</strong></td>
+                            <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ url_info[1] }}</td>
+                            <td>{{ url_info[2] }}</td>
+                            <td>
+                                <span class="status-pill {{ 'status-phishing' if url_info[3] == 'phishing' else 'status-legit' }}">
+                                    {{ url_info[3]|upper }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if url_info[3] == 'phishing' %}
+                                <span style="color: var(--danger);"><i class='bx bxs-circle'></i> High</span>
+                                {% else %}
+                                <span style="color: var(--success);"><i class='bx bxs-circle'></i> Low</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

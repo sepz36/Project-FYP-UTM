@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link href="static/css/style.css" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+
+    <style>
+        .search-results {
+            padding-top: 50px;
+            margin-left: 250px;
+            min-height: 100vh;
+            background-color: var(--body-color);
+        }
+
+        .search-header {
+            color: var(--text-color);
+            font-size: 28px;
+            font-weight: 600;
+            margin: 20px;
+            text-align: center;
+        }
+
+        .search-query {
+            color: var(--primary-color);
+            font-weight: 700;
+        }
+
+        .results-container {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+
+        .result-item {
+            background-color: var(--sidebar-color);
+            border: 1px solid var(--toggle-color);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .result-url {
+            color: var(--primary-color);
+            font-weight: 600;
+            word-break: break-all;
+            font-size: 14px;
+            margin: 8px 0;
+        }
+
+        .result-info {
+            color: var(--text-color);
+            font-size: 13px;
+            margin: 5px 0;
+        }
+
+        .result-status {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 8px;
+        }
+
+        .status-phishing {
+            background-color: rgba(207, 4, 4, 0.2);
+            color: var(--primary-color);
+        }
+
+        .status-legit {
+            background-color: rgba(76, 175, 80, 0.2);
+            color: #4caf50;
+        }
+
+        .no-results {
+            text-align: center;
+            color: var(--text-color);
+            font-size: 18px;
+            padding: 40px 20px;
+        }
+    </style>
+
+    <title>Search Results - Phishinguard</title>
+</head>
+
+<body>
+    <nav class="sidebar close">
+        <header>
+            <div class="image-text">
+                <span class="image">
+                    <img src="{{ url_for('static', filename='img/smallphishinguard.png') }}" alt="logo">
+                </span>
+
+                <div class="text header-text">
+                    <span class="name"> Phishinguard </span>
+                    <span class="profession"> System </span>
+                </div>
+            </div>
+
+            <i class='bx bx-chevron-right toggle'></i>
+        </header>
+
+        <div class="menu-bar">
+            <div class="menu">
+                <li class="search-box">
+                    <i class='bx bx-search icon'></i>
+                    <input type="text" id="searchInput" placeholder="Search for phishing URLs..."
+                        onkeypress="if(event.key=='Enter') searchPhishing()">
+                </li>
+
+                <ul class="menu-links">
+                    <li class="nav-link">
+                        <a href="/index">
+                            <i class='bx bxs-home icon'></i>
+                            <span class="text nav-text"> Home Page </span>
+                        </a>
+                    </li>
+                    {% if session.get('role') == 'admin' or session.get('username') == 'admin' %}
+                    <li class="nav-link">
+                        <a href="/admin_panel">
+                            <i class='bx bxs-lock-alt icon'></i>
+                            <span class="text nav-text"> Admin Panel </span>
+                        </a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-link">
+                        <a href="/profile">
+                            <i class='bx bxs-user icon'></i>
+                            <span class="text nav-text"> User Profile </span>
+                        </a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/dashboard">
+                            <i class='bx bxs-dashboard icon'></i>
+                            <span class="text nav-text"> Dashboard </span>
+                        </a>
+                    </li>
+
+                    <li class="nav-link">
+                        <a href="/contact">
+                            <i class='bx bxs-phone icon'></i>
+                            <span class="text nav-text"> Contact Us </span>
+                        </a>
+                    </li>
+                </ul>
+
+            </div>
+
+            <div class="bottom-content">
+                <li class="">
+                    <a href="#" onclick="logout()">
+                        <i class='bx bx-log-out icon'></i>
+                        <span class="text nav-text"> Logout </span>
+                    </a>
+                </li>
+
+                <li class="mode">
+                    <div class="sun-moon">
+                        <i class='bx bx-moon icon moon'></i>
+                        <i class='bx bx-sun icon sun'></i>
+                    </div>
+                    <span class="mode-text text"> Dark Mode </span>
+
+                    <div class="toggle-switch">
+                        <span class="switch"></span>
+                    </div>
+                </li>
+            </div>
+        </div>
+    </nav>
+
+    <section class="search-results">
+        <div class="search-header">
+            Search Results for "<span class="search-query">{{ search_query }}</span>"
+        </div>
+
+        <div class="results-container">
+            {% if results %}
+            <div style="color: var(--text-color); text-align: center; margin-bottom: 20px;">
+                Found {{ results|length }} result(s)
+            </div>
+            {% for result in results %}
+            <div class="result-item">
+                <div class="result-url">{{ result[1] }}</div>
+                <div class="result-info">User: <strong>{{ result[0] }}</strong></div>
+                <div class="result-info">Date: {{ result[2] }}</div>
+                <div>
+                    {% if result[3] == 'phishing' %}
+                    <span class="result-status status-phishing">PHISHING - BLOCKED</span>
+                    {% else %}
+                    <span class="result-status status-legit">SAFE</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="no-results">
+                No results found for "<strong>{{ search_query }}</strong>"
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <script src="static/js/script.js"></script>
+    <script>
+        function searchPhishing() {
+            var query = document.getElementById("searchInput").value;
+            if (query.trim() !== "") {
+                window.location.href = "/search?q=" + encodeURIComponent(query);
+            }
+        }
+
+        function logout() {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout';
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'logout';
+            input.value = 'true';
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        // Theme toggle
+        const body = document.body;
+        const toggle = document.querySelector('.toggle-switch');
+
+        toggle.addEventListener('click', () => {
+            body.classList.toggle('dark');
+            localStorage.setItem('theme', body.classList.contains('dark') ? 'dark' : 'light');
+        });
+
+        if (localStorage.getItem('theme') === 'dark') {
+            body.classList.add('dark');
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,27 @@
+# PhishinGuard - dependencies
+# Tested with Python 3.12
+# Install:  pip install -r requirements.txt
+
+# Web app
+Flask==3.1.3
+Werkzeug==3.1.8
+
+# Machine learning model (pickle/model.pkl)
+# scikit-learn is pinned: scanner.py has compatibility fixes for loading the model with this version
+scikit-learn==1.8.0
+numpy==2.4.4
+scipy==1.17.1
+joblib==1.5.3
+
+# URL feature extraction (feature.py)
+requests==2.33.1
+beautifulsoup4==4.14.3
+python-whois==0.9.6
+python-dateutil==2.9.0.post0
+tldextract==5.4.0
+
+# PDF report export (admin panel)
+reportlab==5.1.0
+
+# Training notebook / test scripts (phishing.csv)
+pandas==3.0.2

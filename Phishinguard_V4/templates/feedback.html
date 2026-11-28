@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Community Feedback | Phishinguard</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link href="{{ url_for('static', filename='css/sidebar.css') }}" rel="stylesheet">
+    <style>
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar-premium { width: 280px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-right: 1px solid var(--glass-border); padding: 2rem; position: fixed; height: 100vh; }
+        .main-content { margin-left: 280px; padding: 2rem; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; color: var(--text-muted); text-decoration: none; border-radius: 0.75rem; margin-bottom: 0.5rem; transition: all 0.3s ease; }
+        .nav-item:hover, .nav-item.active { background: var(--glass); color: var(--primary); }
+        
+        .feedback-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .feedback-card {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .feedback-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            background: var(--primary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+        }
+
+        .type-badge {
+            font-size: 0.7rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 2rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            background: var(--glass);
+        }
+    </style>
+</head>
+<body>
+    <div class="layout">
+{% include '_sidebar.html' %}
+
+        <main class="main-content">
+            <header class="mb-4">
+                <h1 class="animate-fade-in">Community Insights</h1>
+                <p class="text-muted">What our community is saying about Phishinguard.</p>
+            </header>
+
+            <div class="feedback-grid">
+                {% for row in rows %}
+                <div class="glass-card feedback-card animate-fade-in">
+                    <div class="feedback-header">
+                        <div class="user-info">
+                            <div class="user-avatar">{{ row[0][0]|upper }}</div>
+                            <div>
+                                <div style="font-weight: 600;">{{ row[0] }}</div>
+                                <div class="text-muted" style="font-size: 0.8rem;">{{ row[2] }}</div>
+                            </div>
+                        </div>
+                        <span class="type-badge">{{ row[3] if row|length > 3 else 'Suggestion' }}</span>
+                    </div>
+                    <div class="feedback-body">
+                        <p style="line-height: 1.5; color: var(--text-main);">"{{ row[1] }}"</p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </main>
+    </div>
+</body>
+</html>

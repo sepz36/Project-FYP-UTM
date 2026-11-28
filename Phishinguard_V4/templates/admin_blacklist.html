@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blacklist Management | Phishinguard</title>
+
+    <!----------------------------- CSS ----------------------------->
+    <link href="{{ url_for('static', filename='css/profile.css') }}" rel="stylesheet">
+
+    <!------------------------- Boxicons CSS ------------------------>
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+
+    <!-- FontAwesome 5 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/all.min.css">
+
+    <style>
+        .profile {
+            padding-top: 50px;
+            background-color: var(--primary-color-light);
+            min-height: 100vh;
+        }
+
+        .profile .text {
+            font-size: 36px;
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 20px;
+            text-align: center;
+            width: 100%;
+        }
+
+        .main {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            padding: 20px;
+        }
+
+        .main .card {
+            background-color: #1b1b1a;
+            border-radius: 20px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+            margin: 20px;
+            padding: 30px;
+            width: 100%;
+            max-width: 800px;
+            height: auto;
+        }
+
+        .mainlogo {
+            position: fixed;
+            top: 80px;
+            left: 80px;
+        }
+
+        .mainlogo img {
+            width: 280px;
+            height: auto;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px 20px;
+            margin: 8px 0;
+            display: inline-block;
+            border: 1px solid #3a3b3c;
+            border-radius: 10px;
+            box-sizing: border-box;
+            background-color: #272724;
+            color: var(--text-color);
+            font-size: 16px;
+        }
+
+        .btn-premium {
+            background-color: #cf0404;
+            color: white;
+            padding: 12px 20px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 16px;
+            transition: background-color 0.3s ease;
+        }
+
+        .btn-premium:hover {
+            background-color: #a30303;
+        }
+
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            font-size: 16px;
+        }
+
+        .admin-table th,
+        .admin-table td {
+            padding: 12px;
+            text-align: left;
+            color: rgb(164, 157, 157);
+        }
+
+        .admin-table th {
+            border-bottom: 2px solid #3a3b3c;
+            color: var(--text-color);
+            font-weight: 600;
+        }
+
+        .admin-table td {
+            border-bottom: 1px solid #272724;
+        }
+
+        .admin-table tr:hover td {
+            color: var(--text-color);
+        }
+
+        body.dark .main .card {
+            background-color: #1b1b1a;
+        }
+
+        /* Support light mode styling for cards */
+        body:not(.dark) .main .card {
+            background-color: #ffffff;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e0e0e0;
+        }
+
+        body:not(.dark) .form-input {
+            background-color: #f5f5f5;
+            border: 1px solid #ccc;
+        }
+
+        body:not(.dark) .admin-table th,
+        body:not(.dark) .admin-table td {
+            color: #333333;
+        }
+
+        body:not(.dark) .admin-table th {
+            border-bottom: 2px solid #cccccc;
+        }
+
+        body:not(.dark) .admin-table td {
+            border-bottom: 1px solid #eeeeee;
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="sidebar close">
+        <header>
+            <div class="image-text">
+                <span class="image">
+                    <img src="{{ url_for('static', filename='img/smallphishinguard.png') }}" alt="logo">
+                </span>
+
+                <div class="text header-text">
+                    <span class="name"> Phishinguard </span>
+                    <span class="profession"> System </span>
+                </div>
+            </div>
+
+            <i class='bx bx-chevron-right toggle'></i>
+        </header>
+
+        <div class="menu-bar">
+            <div class="menu">
+                <li class="search-box">
+                    <i class='bx bx-search icon'></i>
+                    <input type="text" id="searchInput" placeholder="Search for phishing URLs..."
+                        onkeypress="if(event.key=='Enter') searchPhishing()">
+                </li>
+                <ul class="menu-links">
+                    <li class="nav-link">
+                        <a href="/index">
+                            <i class='bx bxs-home icon'></i>
+                            <span class="text nav-text"> Home Page </span>
+                        </a>
+                    </li>
+                    {% if session.get('role') == 'admin' or session.get('username') == 'admin' %}
+                    <li class="nav-link">
+                        <a href="/admin_panel">
+                            <i class='bx bxs-lock-alt icon'></i>
+                            <span class="text nav-text"> Admin Panel </span>
+                        </a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-link">
+                        <a href="/profile">
+                            <i class='bx bxs-user icon'></i>
+                            <span class="text nav-text"> User Profile </span>
+                        </a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/dashboard">
+                            <i class='bx bxs-dashboard icon'></i>
+                            <span class="text nav-text"> Dashboard </span>
+                        </a>
+                    </li>
+
+                    <li class="nav-link">
+                        <a href="/publishfeedback">
+                            <i class='bx bx-list-ul icon'></i>
+                            <span class="text nav-text"> Publish Feedback </span>
+                        </a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/feedback">
+                            <i class='bx bxs-comment icon'></i>
+                            <span class="text nav-text"> Users Feedback </span>
+                        </a>
+                    </li>
+
+                    <li class="nav-link">
+                        <a href="/contact">
+                            <i class='bx bxs-phone icon'></i>
+                            <span class="text nav-text"> Contact Us </span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="bottom-content">
+                <li class="">
+                    <a href="#" onclick="logout()">
+                        <i class='bx bx-log-out icon'></i>
+                        <span class="text nav-text"> Logout </span>
+                    </a>
+                </li>
+
+                <li class="mode">
+                    <div class="sun-moon">
+                        <i class='bx bx-moon icon moon'></i>
+                        <i class='bx bx-sun icon sun'></i>
+                    </div>
+                    <span class="mode-text text"> Dark Mode </span>
+
+                    <div class="toggle-switch">
+                        <span class="switch"></span>
+                    </div>
+                </li>
+            </div>
+        </div>
+    </nav>
+
+    <section class="profile">
+        <div class="text" style="margin-left: -700px; margin-top: -50px; position: absolute;">Blacklist Management</div>
+        <div class="mainlogo">
+            <img src="{{ url_for('static', filename='img/phishinguardlogo.png') }}" alt="logo">
+        </div>
+        <div class="main" style="margin-top: 120px;">
+            <!-- Add URL Card -->
+            <div class="card">
+                <h3 style="color: var(--text-color); font-size: 20px; margin-bottom: 15px;">Add to Blacklist</h3>
+                <form action="/admin/add_blacklist" method="POST"
+                    style="display: flex; flex-direction: column; gap: 10px;">
+                    <input type="text" name="url" class="form-input"
+                        placeholder="Enter URL to blacklist (e.g. suspicious-site.com)" required>
+                    <button type="submit" class="btn-premium">Add URL</button>
+                </form>
+            </div>
+
+            <!-- List Card -->
+            <div class="card">
+                <h3 style="color: var(--text-color); font-size: 20px; margin-bottom: 15px;">Currently Blacklisted</h3>
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>URL Pattern</th>
+                            <th>Date Added</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in blacklist %}
+                        <tr>
+                            <td><code>{{ item[1] }}</code></td>
+                            <td>{{ item[2] }}</td>
+                            <td>
+                                <form action="/admin/remove_blacklist" method="POST" style="margin: 0;">
+                                    <input type="hidden" name="id" value="{{ item[0] }}">
+                                    <button type="submit" class="btn-premium"
+                                        style="background: #cf0404; padding: 6px 12px; margin: 0; font-size: 14px; width: auto;">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script>
+        function logout() {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout';
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'logout';
+            input.value = 'true';
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Submit Feedback | Phishinguard</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link href="{{ url_for('static', filename='css/sidebar.css') }}" rel="stylesheet">
+    <style>
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar-premium { width: 280px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-right: 1px solid var(--glass-border); padding: 2rem; position: fixed; height: 100vh; }
+        .main-content { margin-left: 280px; padding: 2rem; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; color: var(--text-muted); text-decoration: none; border-radius: 0.75rem; margin-bottom: 0.5rem; transition: all 0.3s ease; }
+        .nav-item:hover, .nav-item.active { background: var(--glass); color: var(--primary); }
+        
+        .feedback-form-container {
+            max-width: 600px;
+            margin: 2rem auto;
+        }
+
+        .category-select {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            border-radius: 0.75rem;
+            padding: 0.75rem;
+            color: white;
+            width: 100%;
+            margin-bottom: 1.5rem;
+            outline: none;
+        }
+
+        .category-select option {
+            background: var(--bg-dark);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="layout">
+{% include '_sidebar.html' %}
+
+        <main class="main-content">
+            <div class="feedback-form-container">
+                <div class="glass-card animate-fade-in">
+                    <div class="text-center mb-4">
+                        <i class='bx bxs-megaphone' style="font-size: 3rem; color: var(--primary);"></i>
+                        <h2 class="mt-2">Share Your Voice</h2>
+                        <p class="text-muted">Help us improve Phishinguard with your insights.</p>
+                    </div>
+
+                    <form action="/publishfeedback" method="POST">
+                        <div class="mb-4">
+                            <label class="text-muted mb-2 block" style="display: block; font-size: 0.8rem;">IDENTIFIED AS</label>
+                            <input type="text" name="name" class="form-input" value="{{ session['username'] }}" readonly>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="text-muted mb-2 block" style="display: block; font-size: 0.8rem;">FEEDBACK TYPE</label>
+                            <select name="type" class="category-select">
+                                <option value="Suggestion">💡 Suggestion</option>
+                                <option value="Complaint">⚠️ Complaint</option>
+                                <option value="Question">❓ Question</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="text-muted mb-2 block" style="display: block; font-size: 0.8rem;">YOUR MESSAGE</label>
+                            <textarea name="feedback" class="form-input" placeholder="What's on your mind?" style="height: 150px; resize: none;" required></textarea>
+                        </div>
+
+                        <button type="submit" class="btn-premium" style="width: 100%;">Submit Feedback</button>
+                    </form>
+
+                    {% if message %}
+                    <div class="mt-4 p-2 text-center" style="background: rgba(34, 197, 94, 0.1); color: var(--success); border-radius: 0.5rem;">
+                        {{ message }}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

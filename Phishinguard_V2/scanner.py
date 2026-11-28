@@ -1,0 +1,106 @@
+import numpy as np
+import pickle
+import sqlite3
+import os
+from feature import FeatureExtraction
+
+DATABASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database.db')
+
+class SklearnUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if module == 'sklearn.ensemble._gb_losses':
+            try:
+                import sklearn.ensemble._gb as new_gb
+                if name == 'BinomialDeviance':
+                    return getattr(new_gb, 'HalfBinomialLoss')
+                if name == 'MultinomialDeviance':
+                    return getattr(new_gb, 'HalfMultinomialLoss')
+                if hasattr(new_gb, name):
+                    return getattr(new_gb, name)
+            except Exception:
+                pass
+            module = 'sklearn.ensemble._gb'
+        return super().find_class(module, name)
+
+def load_model():
+    try:
+        model_path = os.path.join(os.path.dirname(__file__), "pickle", "model.pkl")
+        if not os.path.exists(model_path):
+             model_path = os.path.join(os.path.dirname(__file__), "model.pkl")
+             
+        with open(model_path, "rb") as file:
+            gbc = SklearnUnpickler(file).load()
+        
+        if hasattr(gbc, 'estimators_'):
+            import numpy as np
+            for est in np.ravel(gbc.estimators_):
+                if not hasattr(est, 'monotonic_cst'):
+                    setattr(est, 'monotonic_cst', None)
+                if not hasattr(est, '_fit_X_has_missing'):
+                    setattr(est, '_fit_X_has_missing', False)
+            
+            try:
+                from sklearn.ensemble._gb import HalfBinomialLoss
+                gbc._loss = HalfBinomialLoss()
+                gbc.loss_ = HalfBinomialLoss()
+            except ImportError:
+                pass
+        return gbc
+    except Exception as e:
+        print(f"Warning: Could not load model: {e}")
+        return None
+
+# Global model instance
+gbc = load_model()
+
+def scan_url(url):
+    blocked = False
+    match_type = "ML"
+    prediction_label = ""
+    url_lower = url.lower()
+
+    # 1. Check Blacklist
+    conn = sqlite3.connect(DATABASE)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM Blacklist WHERE url=?", (url,))
+    if cursor.fetchone():
+        blocked = True
+        prediction_label = "Website is BLACKLISTED. High risk detected."
+        match_type = "Blacklist"
+    else:
+        # 2. Check Keywords
+        cursor.execute("SELECT word FROM Keywords")
+        keywords = [row[0] for row in cursor.fetchall()]
+        for word in keywords:
+            if word in url_lower:
+                blocked = True
+                prediction_label = f"Website contains suspicious keyword '{word}'. High risk detected."
+                match_type = "Keyword"
+                break
+        
+        if not blocked:
+            # 3. Fallback to ML Model
+            if gbc is None:
+                prediction_label = "Detection engine error. Proceed with caution."
+                blocked = False
+            else:
+                try:
+                    obj = FeatureExtraction(url)
+                    x = np.array(obj.getFeaturesList()).reshape(1,30)
+                    y_pro_non_phishing = gbc.predict_proba(x)[0,1]
+                    percentage = round(y_pro_non_phishing * 100)
+
+                    if 0 <= percentage < 50:
+                        percentage = 100 - percentage
+                        prediction_label = f"Website is {percentage:.2f}% unsafe to use..."
+                        blocked = True
+                    else:
+                        prediction_label = f"Website is {percentage:.2f}% safe to use..."
+                        blocked = False
+                except Exception as e:
+                    print(f"Prediction error: {e}")
+                    prediction_label = "Detection engine error. Proceed with caution."
+                    blocked = False
+
+    conn.close()
+    return blocked, prediction_label, match_type

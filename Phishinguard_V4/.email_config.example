@@ -1,0 +1,15 @@
+# Tetapan notifikasi emel PhishinGuard
+# 1. Salin fail ini dan namakan semula kepada:  .email_config
+# 2. Isi nilai di bawah. Fail .email_config tidak dimasukkan ke git (.gitignore).
+#
+# PHISHINGUARD_SMTP_PASSWORD mesti Gmail App Password (16 aksara, tanpa jarak), bukan kata laluan Gmail biasa.
+# Cara dapatkan: Akaun Google > Security > 2-Step Verification (mesti aktif) > App passwords
+#                (https://myaccount.google.com/apppasswords)
+# PHISHINGUARD_ADMIN_EMAIL mestilah peti emel yang admin boleh buka.
+#
+# Nota: jika emel gagal dihantar dengan ralat "timed out", rangkaian mungkin menyekat
+# port SMTP (587). Cuba guna rangkaian lain.
+
+PHISHINGUARD_SMTP_USER=emel.penghantar@gmail.com
+PHISHINGUARD_SMTP_PASSWORD=xxxxxxxxxxxxxxxx
+PHISHINGUARD_ADMIN_EMAIL=emel.admin@gmail.com

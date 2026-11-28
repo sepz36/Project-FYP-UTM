@@ -1,0 +1,80 @@
+<nav class="sidebar close">
+    <header>
+        <div class="image-text">
+            <span class="image">
+                <img src="{{ url_for('static', filename='img/smallphishinguard.png') }}" alt="logo">
+            </span>
+            <div class="text header-text">
+                <span class="name"> Phishinguard </span>
+                <span class="profession"> System </span>
+            </div>
+        </div>
+        <i class='bx bx-chevron-right toggle'></i>
+    </header>
+
+    <div class="menu-bar">
+        <div class="menu">
+            <li class="search-box">
+                <i class='bx bx-search icon'></i>
+                <input type="text" id="searchInput" placeholder="Search for phishing URLs..."
+                    onkeypress="if(event.key=='Enter') searchPhishing()">
+            </li>
+            <ul class="menu-links">
+                <li class="nav-link">
+                    <a href="/index"><i class='bx bxs-home icon'></i><span class="text nav-text"> Home Page </span></a>
+                </li>
+                {% if session.get('role') == 'admin' or session.get('username') == 'admin' %}
+                <li class="nav-link">
+                    <a href="/admin_panel"><i class='bx bxs-lock-alt icon'></i><span class="text nav-text"> Admin Panel
+                        </span></a>
+                </li>
+                {% endif %}
+                <li class="nav-link">
+                    <a href="/profile"><i class='bx bxs-user icon'></i><span class="text nav-text"> User Profile
+                        </span></a>
+                </li>
+                <li class="nav-link">
+                    <a href="/dashboard"><i class='bx bxs-dashboard icon'></i><span class="text nav-text"> Dashboard
+                        </span></a>
+                </li>
+                <li class="nav-link">
+                    <a href="/publishfeedback"><i class='bx bx-list-ul icon'></i><span class="text nav-text"> Publish
+                            Feedback </span></a>
+                </li>
+                <li class="nav-link">
+                    <a href="/feedback"><i class='bx bxs-comment icon'></i><span class="text nav-text"> Users Feedback
+                        </span></a>
+                </li>
+                <li class="nav-link">
+                    <a href="/contact"><i class='bx bxs-phone icon'></i><span class="text nav-text"> Contact Us
+                        </span></a>
+                </li>
+            </ul>
+        </div>
+
+        <div class="bottom-content">
+            <li class="">
+                <a href="#" onclick="logout()">
+                    <i class='bx bx-log-out icon'></i>
+                    <span class="text nav-text"> Logout </span>
+                </a>
+            </li>
+        </div>
+    </div>
+</nav>
+
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script>
+    function logout() {
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/logout';
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'logout';
+        input.value = 'true';
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+    }
+</script>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | Phishinguard</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <style>
+        .auth-container {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            overflow: hidden;
+            min-height: 500px;
+        }
+
+        .auth-form-side {
+            flex: 1;
+            padding: 3rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .auth-info-side {
+            flex: 1;
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(37, 99, 235, 0.4));
+            padding: 3rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            border-left: 1px solid var(--glass-border);
+        }
+
+        .input-group {
+            margin-bottom: 1.5rem;
+            position: relative;
+        }
+
+        .input-group i {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+        }
+
+        .input-group input {
+            padding-left: 3rem;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .social-btn {
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            color: white;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .social-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="auth-container">
+        <div class="glass-card auth-card animate-fade-in">
+            <!-- Sign In Form -->
+            <div id="signin-section" class="auth-form-side">
+                <h2 class="mb-4">Welcome Back</h2>
+                <p class="text-muted mb-4">Secure your session to start scanning.</p>
+
+                <form action="/login" method="POST">
+                    <div class="input-group">
+                        <i class='bx bxs-user'></i>
+                        <input type="text" name="username" class="form-input" placeholder="Username" required>
+                    </div>
+                    <div class="input-group">
+                        <i class='bx bxs-lock-alt'></i>
+                        <input type="password" name="password" class="form-input" placeholder="Password" required>
+                    </div>
+                    <button type="submit" class="btn-premium" style="width: 100%;">Sign In</button>
+                </form>
+
+                <div class="mt-4 text-center">
+                    <p class="text-muted">Don't have an account? <a href="#" id="to-signup"
+                            style="color: var(--primary);">Sign Up</a></p>
+                </div>
+
+                {% if message %}
+                <p class="mt-4" style="color: var(--danger); text-align: center;">{{ message }}</p>
+                {% endif %}
+            </div>
+
+            <!-- Sign Up Form -->
+            <div id="signup-section" class="auth-form-side hidden">
+                <h2 class="mb-4">Create Account</h2>
+                <p class="text-muted mb-4">Join Phishinguard for advanced protection.</p>
+
+                <form action="/signup" method="POST">
+                    <div class="input-group">
+                        <i class='bx bxs-user'></i>
+                        <input type="text" name="username" class="form-input" placeholder="Username" required>
+                    </div>
+                    <div class="input-group">
+                        <i class='bx bxs-envelope'></i>
+                        <input type="email" name="email" class="form-input" placeholder="Email Address" required>
+                    </div>
+                    <div class="input-group">
+                        <i class='bx bxs-id-card'></i>
+                        <input type="text" name="name" class="form-input" placeholder="Full Name" required>
+                    </div>
+                    <div class="input-group">
+                        <i class='bx bxs-calendar'></i>
+                        <input type="number" name="age" class="form-input" placeholder="Age" required>
+                    </div>
+                    <div class="input-group">
+                        <i class='bx bxs-lock-alt'></i>
+                        <input type="password" name="password" class="form-input" placeholder="Password" required>
+                    </div>
+                    <button type="submit" class="btn-premium" style="width: 100%;">Register</button>
+                </form>
+
+                <div class="mt-4 text-center">
+                    <p class="text-muted">Already have an account? <a href="#" id="to-signin"
+                            style="color: var(--primary);">Sign In</a></p>
+                </div>
+            </div>
+
+            <div class="auth-info-side">
+                <div class="brand-logo mb-4" style="display: flex; justify-content: center;">
+                    <img src="{{ url_for('static', filename='img/phishinguardlogo.png') }}" alt="PhishinGuard Logo"
+                        style="width: 200px; display: block; margin: 0 auto; filter: drop-shadow(0 0 15px rgba(59,130,246,0.5));">
+                </div>
+                <h3 class="mb-4">Intelligent Threat Analysis</h3>
+                <p class="text-muted">Our AI-driven engine detects phishing attempts in milliseconds. Stay protected
+                    with real-time updates and UTM community-driven blacklists.</p>
+
+                <div class="mt-4">
+                    <!-- <div class="social-btn"><i class='bx bxl-google'></i> Continue with Google</div>
+                    <div class="social-btn"><i class='bx bxl-microsoft'></i> Continue with Microsoft</div>-->
+                    <!--untuk masukan login menggunakan account gmail atau mocrosoft-->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const signinSection = document.getElementById('signin-section');
+        const signupSection = document.getElementById('signup-section');
+        const toSignup = document.getElementById('to-signup');
+        const toSignin = document.getElementById('to-signin');
+
+        toSignup.addEventListener('click', (e) => {
+            e.preventDefault();
+            signinSection.classList.add('hidden');
+            signupSection.classList.remove('hidden');
+        });
+
+        toSignin.addEventListener('click', (e) => {
+            e.preventDefault();
+            signupSection.classList.add('hidden');
+            signinSection.classList.remove('hidden');
+        });
+    </script>
+</body>
+
+</html>

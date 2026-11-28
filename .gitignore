@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.secret_key
+.email_config
+database.db

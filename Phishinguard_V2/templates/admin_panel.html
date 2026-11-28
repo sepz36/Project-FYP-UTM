@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Suite | Phishinguard</title>
+
+    <link href="{{ url_for('static', filename='css/profile.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/all.min.css">
+
+    <style>
+        .profile {
+            padding-top: 40px;
+            background-color: var(--primary-color-light);
+            min-height: 100vh;
+            overflow-y: auto;
+        }
+
+        .profile>.text {
+            font-size: 28px;
+            font-weight: 600;
+            color: var(--text-color);
+            padding: 10px 40px 0 40px;
+        }
+
+        .mainlogo {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+            z-index: 10;
+        }
+
+        .mainlogo img {
+            width: 180px;
+            height: auto;
+        }
+
+        .main {
+            padding: 20px 40px 40px 40px;
+            width: 100%;
+        }
+
+        /* --- Tab Bar --- */
+        .tab-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 24px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 0;
+        }
+
+        .tab-btn {
+            padding: 10px 22px;
+            border: none;
+            background: transparent;
+            color: var(--text-color);
+            font-family: 'Poppins', sans-serif;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            opacity: 0.6;
+        }
+
+        .tab-btn:hover {
+            opacity: 1;
+        }
+
+        .tab-btn.active {
+            border-bottom: 3px solid #cf0404;
+            color: #cf0404;
+            opacity: 1;
+        }
+
+        /* --- Tab Panels --- */
+        .tab-panel {
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        /* --- Cards --- */
+        .card {
+            background-color: #1b1b1a;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            padding: 28px;
+            margin-bottom: 20px;
+        }
+
+        body:not(.dark) .card {
+            background-color: #ffffff;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+            border: 1px solid #e8e8e8;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .card-title {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-title i {
+            font-size: 20px;
+            color: #cf0404;
+        }
+
+        /* --- Tables --- */
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .admin-table th {
+            text-align: left;
+            padding: 10px 14px;
+            color: var(--text-color);
+            font-weight: 600;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.07);
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .admin-table td {
+            padding: 12px 14px;
+            color: rgb(160, 155, 155);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            vertical-align: middle;
+        }
+
+        .admin-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .admin-table tr:hover td {
+            color: var(--text-color);
+        }
+
+        body:not(.dark) .admin-table th {
+            border-bottom: 2px solid #e8e8e8;
+            color: #333;
+        }
+
+        body:not(.dark) .admin-table td {
+            border-bottom: 1px solid #f0f0f0;
+            color: #555;
+        }
+
+        body:not(.dark) .admin-table tr:hover td {
+            color: #111;
+        }
+
+        /* --- Badges --- */
+        .badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-danger {
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+        }
+
+        .badge-success {
+            background: rgba(34, 197, 94, 0.15);
+            color: #22c55e;
+        }
+
+        .badge-neutral {
+            background: rgba(255, 255, 255, 0.08);
+            color: #aaa;
+        }
+
+        body:not(.dark) .badge-neutral {
+            background: rgba(0, 0, 0, 0.06);
+            color: #666;
+        }
+
+        /* --- Form Controls --- */
+        .form-input {
+            padding: 8px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: var(--text-color);
+            font-size: 14px;
+            font-family: 'Poppins', sans-serif;
+            outline: none;
+            transition: border 0.2s;
+        }
+
+        .form-input:focus {
+            border-color: #cf0404;
+        }
+
+        body:not(.dark) .form-input {
+            background-color: #f7f7f7;
+            border: 1px solid #ddd;
+        }
+
+        .btn-primary {
+            background-color: #cf0404;
+            color: white;
+            padding: 8px 18px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            font-family: 'Poppins', sans-serif;
+            transition: background-color 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+
+        .btn-primary:hover {
+            background-color: #a30303;
+        }
+
+        .btn-icon {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-color);
+            padding: 6px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-icon:hover {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: #ef4444;
+            color: #ef4444;
+        }
+
+        body:not(.dark) .btn-icon {
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            color: #333;
+        }
+
+        /* --- Add URL Row --- */
+        .add-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+
+        .add-row .form-input {
+            flex: 1;
+            padding: 10px 14px;
+        }
+
+        code {
+            background: rgba(255, 255, 255, 0.06);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            word-break: break-all;
+        }
+
+        body:not(.dark) code {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        /* ===== Unified background (match other pages) ===== */
+        body, body:not(.dark), body.dark {
+            background-color: #0f172a !important;
+            background-image: linear-gradient(rgba(10, 15, 30, 0.75), rgba(10, 15, 30, 0.75)), url('/static/img/cyberbg.png') !important;
+            background-size: cover !important;
+            background-position: center !important;
+            background-attachment: fixed !important;
+            background-repeat: no-repeat !important;
+        }
+        .profile { background: transparent !important; }
+        .profile > .text, .card-title, .tab-btn { color: #f8fafc; }
+        .tab-btn.active { color: #cf0404; }
+        body .card, body:not(.dark) .card {
+            background: rgba(30, 41, 59, 0.7) !important;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+        }
+        body .admin-table th, body:not(.dark) .admin-table th { color: #f8fafc !important; border-bottom-color: rgba(255,255,255,0.1) !important; }
+        body .admin-table td, body:not(.dark) .admin-table td { color: #cbd5e1 !important; border-bottom-color: rgba(255,255,255,0.05) !important; }
+        body .form-input, body:not(.dark) .form-input { background: rgba(255,255,255,0.05) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: #fff !important; }
+        body:not(.dark) code { background: rgba(255,255,255,0.06); color: #e2e8f0; }
+        body:not(.dark) .btn-icon { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #f8fafc; }
+    </style>
+</head>
+
+<body>
+    <nav class="sidebar close">
+        <header>
+            <div class="image-text">
+                <span class="image">
+                    <img src="{{ url_for('static', filename='img/smallphishinguard.png') }}" alt="logo">
+                </span>
+                <div class="text header-text">
+                    <span class="name"> Phishinguard </span>
+                    <span class="profession"> System </span>
+                </div>
+            </div>
+            <i class='bx bx-chevron-right toggle'></i>
+        </header>
+        <div class="menu-bar">
+            <div class="menu">
+                <li class="search-box">
+                    <i class='bx bx-search icon'></i>
+                    <input type="text" id="searchInput" placeholder="Search for phishing URLs..."
+                        onkeypress="if(event.key=='Enter') searchPhishing()">
+                </li>
+                <ul class="menu-links">
+                    <li class="nav-link">
+                        <a href="/index"><i class='bx bxs-home icon'></i><span class="text nav-text"> Home Page
+                            </span></a>
+                    </li>
+                    {% if session.get('role') == 'admin' or session.get('username') == 'admin' %}
+                    <li class="nav-link">
+                        <a href="/admin_panel"><i class='bx bxs-lock-alt icon'></i><span class="text nav-text"> Admin
+                                Panel </span></a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-link">
+                        <a href="/profile"><i class='bx bxs-user icon'></i><span class="text nav-text"> User Profile
+                            </span></a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/dashboard"><i class='bx bxs-dashboard icon'></i><span class="text nav-text"> Dashboard
+                            </span></a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/publishfeedback"><i class='bx bx-list-ul icon'></i><span class="text nav-text">
+                                Publish Feedback </span></a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/feedback"><i class='bx bxs-comment icon'></i><span class="text nav-text"> Users
+                                Feedback </span></a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/contact"><i class='bx bxs-phone icon'></i><span class="text nav-text"> Contact Us
+                            </span></a>
+                    </li>
+                </ul>
+            </div>
+            <div class="bottom-content">
+                <li class="">
+                    <a href="#" onclick="logout()">
+                        <i class='bx bx-log-out icon'></i>
+                        <span class="text nav-text"> Logout </span>
+                    </a>
+                </li>
+                <li class="mode">
+                    <div class="sun-moon">
+                        <i class='bx bx-moon icon moon'></i>
+                        <i class='bx bx-sun icon sun'></i>
+                    </div>
+                    <span class="mode-text text"> Dark Mode </span>
+                    <div class="toggle-switch"><span class="switch"></span></div>
+                </li>
+            </div>
+        </div>
+    </nav>
+
+    <section class="profile">
+        <div class="text">Administrative Suite</div>
+        <div class="mainlogo">
+            <img src="{{ url_for('static', filename='img/phishinguardlogo.png') }}" alt="logo">
+        </div>
+
+        <div class="main">
+            <!-- Tab Bar -->
+            <div class="tab-bar">
+                <button class="tab-btn active" onclick="switchTab('users', this)">
+                    <i class='bx bxs-group'></i> Users
+                </button>
+                <button class="tab-btn" onclick="switchTab('feedback', this)">
+                    <i class='bx bxs-message-square-detail'></i> Feedback
+                </button>
+                <button class="tab-btn" onclick="switchTab('activity', this)">
+                    <i class='bx bxs-terminal'></i> Activity
+                </button>
+                <button class="tab-btn" onclick="switchTab('blacklist', this)">
+                    <i class='bx bxs-error-alt'></i> Blacklist
+                </button>
+            </div>
+
+            <!-- TAB: Users -->
+            <div id="tab-users" class="tab-panel active">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title"><i class='bx bxs-group'></i> User Management</span>
+                        <a href="/admin/export_users" class="btn-primary" style="font-size:13px; padding:7px 14px;">
+                            <i class='bx bxs-download'></i> Export CSV
+                        </a>
+                    </div>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>Name / Age</th>
+                                <th>Reset Password</th>
+                                <th>Delete</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for user in all_users %}
+                            {% if user[1] != 'admin' %}
+                            <tr>
+                                <td><strong>{{ user[1] }}</strong></td>
+                                <td>{{ user[2] }}</td>
+                                <td>{{ user[4] }} ({{ user[5] }})</td>
+                                <td>
+                                    <form action="/admin/reset_password" method="POST"
+                                        style="display:flex; gap:6px; margin:0;">
+                                        <input type="hidden" name="username" value="{{ user[1] }}">
+                                        <input type="password" name="new_password" class="form-input"
+                                            placeholder="New password" style="width:130px;" required>
+                                        <button type="submit" class="btn-icon" title="Reset"><i
+                                                class='bx bx-reset'></i></button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <form action="{{ url_for('delete_user', username=user[1]) }}" method="POST"
+                                        onsubmit="return confirm('Delete this user and all their data?')"
+                                        style="margin:0;">
+                                        <button type="submit" class="btn-icon" title="Delete"><i
+                                                class='bx bxs-trash'></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB: Feedback -->
+            <div id="tab-feedback" class="tab-panel">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title"><i class='bx bxs-message-square-detail'></i> User Feedback</span>
+                        <a href="/admin/export_feedback" class="btn-primary" style="font-size:13px; padding:7px 14px;">
+                            <i class='bx bxs-download'></i> Export CSV
+                        </a>
+                    </div>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Comment</th>
+                                <th>Type</th>
+                                <th>Time</th>
+                                <th>Delete</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in all_feedback %}
+                            <tr>
+                                <td>{{ f[1] }}</td>
+                                <td
+                                    style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                    {{ f[4] }}</td>
+                                <td><span class="badge badge-neutral">{{ f[5] }}</span></td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ f[3][:16] }}</td>
+                                <td>
+                                    <form action="{{ url_for('delete_feedback', id=f[0]) }}" method="POST"
+                                        style="margin:0;">
+                                        <button type="submit" class="btn-icon"><i class='bx bxs-trash'></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB: Activity -->
+            <div id="tab-activity" class="tab-panel">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title"><i class='bx bxs-terminal'></i> Global Scan Activity</span>
+                        <a href="/admin/export_activity" class="btn-primary" style="font-size:13px; padding:7px 14px;">
+                            <i class='bx bxs-download'></i> Export CSV
+                        </a>
+                    </div>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>URL</th>
+                                <th>Date</th>
+                                <th>Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in all_logs %}
+                            <tr>
+                                <td>{{ log[0] }}</td>
+                                <td
+                                    style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                    {{ log[1] }}</td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ log[2][:16] }}</td>
+                                <td>
+                                    <span
+                                        class="badge {{ 'badge-danger' if log[3] == 'phishing' else 'badge-success' }}">
+                                        {{ log[3] }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB: Blacklist -->
+            <div id="tab-blacklist" class="tab-panel">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title"><i class='bx bxs-error-alt'></i> Blacklist Management</span>
+                        <a href="/admin/export_blacklist" class="btn-primary" style="font-size:13px; padding:7px 14px;">
+                            <i class='bx bxs-download'></i> Export CSV
+                        </a>
+                    </div>
+                    <!-- Add URL Form -->
+                    <form action="/admin/add_blacklist" method="POST">
+                        <div class="add-row">
+                            <input type="text" name="url" class="form-input"
+                                placeholder="Enter URL to blacklist (e.g. http://phishing-site.com)" required>
+                            <button type="submit" class="btn-primary"><i class='bx bx-plus'></i> Add URL</button>
+                        </div>
+                    </form>
+                    <!-- Blacklist Table -->
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>URL Pattern</th>
+                                <th>Date Added</th>
+                                <th>Remove</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in blacklist %}
+                            <tr>
+                                <td style="width:40px; opacity:0.5;">{{ loop.index }}</td>
+                                <td><code>{{ item[1] }}</code></td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ item[2][:16] }}</td>
+                                <td>
+                                    <form action="/admin/remove_blacklist" method="POST" style="margin:0;">
+                                        <input type="hidden" name="id" value="{{ item[0] }}">
+                                        <button type="submit" class="btn-icon" title="Remove"><i
+                                                class='bx bxs-trash'></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="4" style="text-align:center; padding:30px; opacity:0.5;">
+                                    <i class='bx bxs-shield-check'
+                                        style="font-size:28px; display:block; margin-bottom:8px;"></i>
+                                    No URLs blacklisted yet
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script>
+        function switchTab(name, btn) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + name).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        // Buka tab secara automatik jika parameter ?tab= disertakan pada URL
+        window.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const tab = params.get('tab');
+            if (tab) {
+                const btn = document.querySelector(`.tab-btn[onclick*="'${tab}'"]`);
+                if (btn) switchTab(tab, btn);
+            }
+        });
+
+        function logout() {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout';
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'logout';
+            input.value = 'true';
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keyword Management | Phishinguard</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <style>
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar-premium { width: 280px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-right: 1px solid var(--glass-border); padding: 2rem; position: fixed; height: 100vh; }
+        .main-content { margin-left: 280px; padding: 2rem; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; color: var(--text-muted); text-decoration: none; border-radius: 0.75rem; margin-bottom: 0.5rem; transition: all 0.3s ease; }
+        .nav-item:hover, .nav-item.active { background: var(--glass); color: var(--primary); }
+        .admin-table { width: 100%; border-collapse: separate; border-spacing: 0 0.5rem; }
+        .admin-table th { text-align: left; padding: 1rem; color: var(--text-muted); }
+        .admin-table td { padding: 1rem; background: rgba(255, 255, 255, 0.02); border-top: 1px solid var(--glass-border); border-bottom: 1px solid var(--glass-border); }
+        .admin-table tr td:first-child { border-left: 1px solid var(--glass-border); border-radius: 0.75rem 0 0 0.75rem; }
+        .admin-table tr td:last-child { border-right: 1px solid var(--glass-border); border-radius: 0 0.75rem 0.75rem 0; }
+    </style>
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar-premium">
+            <div class="brand-logo mb-4" style="font-size: 1.5rem;">
+                <i class='bx bxs-shield-check'></i>
+                <span>Phishinguard</span>
+            </div>
+            <nav style="flex: 1;">
+                <a href="/index" class="nav-item"><i class='bx bxs-dashboard'></i> Dashboard</a>
+                <a href="/admin_panel" class="nav-item"><i class='bx bxs-crown'></i> Admin Suite</a>
+                <a href="/admin/blacklist" class="nav-item"><i class='bx bxs-error-alt'></i> Blacklist</a>
+                <a href="/admin/keywords" class="nav-item active"><i class='bx bxs-key'></i> Keywords</a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <div class="glass-card mb-4 animate-fade-in">
+                <h2 class="mb-4">Keyword Management</h2>
+                <p class="text-muted mb-4">Add suspicious strings or patterns. If a URL contains any of these keywords, it will be flagged as phishing immediately.</p>
+                <form action="/admin/add_keyword" method="POST" style="display: flex; gap: 1rem;">
+                    <input type="text" name="keyword" class="form-input" placeholder="e.g. 'paypal-login', 'secure-bank-update'" required>
+                    <button type="submit" class="btn-premium">Add Keyword</button>
+                </form>
+            </div>
+
+            <div class="glass-card animate-fade-in" style="animation-delay: 0.1s;">
+                <h3 class="mb-4">Active Keywords</h3>
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Keyword</th>
+                            <th>Date Added</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in keywords %}
+                        <tr>
+                            <td><span class="badge" style="background: rgba(59, 130, 246, 0.1); color: var(--primary);">{{ item[1] }}</span></td>
+                            <td>{{ item[2] }}</td>
+                            <td>
+                                <form action="/admin/remove_keyword" method="POST">
+                                    <input type="hidden" name="id" value="{{ item[0] }}">
+                                    <button type="submit" class="btn-premium" style="background: var(--danger); padding: 0.25rem 0.75rem; font-size: 0.8rem;">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
