@@ -16,7 +16,7 @@ jobs:
         working-directory: Phishinguard_V5
         env: {PHISHINGUARD_SECRET_KEY: demo-key-for-screenshots-only, DATABASE_URL: ""}
         run: |
-          python ../shots/seed.py
+          PYTHONPATH=. python ../shots/seed.py
           nohup gunicorn app:app --worker-class gthread --workers 1 --threads 4 --timeout 120 --bind 127.0.0.1:8080 > ../server.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 2; done
       - run: python shots/shots.py
