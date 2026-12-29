@@ -39,6 +39,7 @@
                 <h2 class="mb-4">Keyword Management</h2>
                 <p class="text-muted mb-4">Add suspicious strings or patterns. If a URL contains any of these keywords, it will be flagged as phishing immediately.</p>
                 <form action="/admin/add_keyword" method="POST" style="display: flex; gap: 1rem;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="text" name="keyword" class="form-input" placeholder="e.g. 'paypal-login', 'secure-bank-update'" required>
                     <button type="submit" class="btn-premium">Add Keyword</button>
                 </form>
@@ -58,9 +59,10 @@
                         {% for item in keywords %}
                         <tr>
                             <td><span class="badge" style="background: rgba(59, 130, 246, 0.1); color: var(--primary);">{{ item[1] }}</span></td>
-                            <td>{{ item[2] }}</td>
+                            <td>{{ item[2]|fmt_dt }}</td>
                             <td>
                                 <form action="/admin/remove_keyword" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="id" value="{{ item[0] }}">
                                     <button type="submit" class="btn-premium" style="background: var(--danger); padding: 0.25rem 0.75rem; font-size: 0.8rem;">Remove</button>
                                 </form>

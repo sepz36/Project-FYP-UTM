@@ -1,0 +1,23 @@
+name: Keep-Alive Health Ping
+
+# Ping /health setiap 2 hari supaya projek Supabase percuma tidak di-pause (7 hari tanpa aktiviti).
+# Tetapkan URL di: GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables
+#   Nama: HEALTH_URL   Nilai: https://<domain-railway-anda>/health
+on:
+  schedule:
+    - cron: "0 2 */2 * *"     # 10:00 MYT, setiap 2 hari
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping production /health
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          if [ -z "$HEALTH_URL" ]; then
+            echo "HEALTH_URL belum ditetapkan - langkau."
+            exit 0
+          fi
+          curl -fsS --max-time 20 "$HEALTH_URL"

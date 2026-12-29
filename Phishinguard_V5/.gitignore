@@ -1,4 +1,25 @@
-.secret_key
-.venv/
+# Python / venv
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Rahsia - JANGAN commit
+.env
+.env.*
+!.env.example
+.secret_key
 .email_config
+.email_config.example
+
+# Data lokal
+database.db
+*.db
+
+# Dokumen & notebook (simpan di PC sahaja, bukan sebahagian aplikasi production)
+*.docx
+*.pdf
+*.ipynb
+PANDUAN_PEMBENTANGAN*.md
+tests/test system

@@ -93,6 +93,7 @@
                 <p class="text-muted mb-4">Secure your session to start scanning.</p>
 
                 <form action="/login" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group">
                         <i class='bx bxs-user'></i>
                         <input type="text" name="username" class="form-input" placeholder="Username" required>
@@ -120,6 +121,7 @@
                 <p class="text-muted mb-4">Join Phishinguard for advanced protection.</p>
 
                 <form action="/signup" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group">
                         <i class='bx bxs-user'></i>
                         <input type="text" name="username" class="form-input" placeholder="Username" required>

@@ -22,6 +22,7 @@ import logging
 import re
 import socket
 import ssl
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -82,6 +83,151 @@ SUSPICIOUS_IPS = {
     '209.99.17.27', '216.38.62.18', '104.130.124.96', '47.89.58.141', '54.86.225.156',
     '54.82.156.19', '37.157.192.102', '204.11.56.48', '110.34.231.42',
 }
+
+
+# ----------------------------------------------------------------------
+# SSRF guard: pengimbas berjalan di pelayan, jadi ia TIDAK boleh digunakan untuk
+# mencapai alamat dalaman (localhost, rangkaian peribadi, metadata awan 169.254.x.x).
+# ----------------------------------------------------------------------
+MAX_REDIRECTS = 5
+MAX_HTML_BYTES = 2 * 1024 * 1024     # 2 MB - elak kehabisan memori (OOM) oleh halaman besar
+REDIRECT_CODES = {301, 302, 303, 307, 308}
+RESTRICTED_SUFFIXES = ('.localhost', '.local', '.internal', '.localdomain', '.home.arpa', '.lan', '.intranet')
+
+
+def is_public_ip(ip):
+    """True jika alamat IP boleh dicapai secara awam (bukan peribadi/loopback/link-local/dsb.)."""
+    try:
+        addr = ipaddress.ip_address(str(ip).split('%', 1)[0])
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return addr.is_global and not addr.is_multicast
+
+
+def is_restricted_hostname(host):
+    """True jika nama hos jelas menghala ke rangkaian dalaman: localhost, .local/.internal,
+    literal IP bukan awam, atau IP dalam bentuk hex/perpuluhan/oktal (cth. 0x7f000001, 2130706433)."""
+    host = (host or '').strip().strip('[]').rstrip('.').lower()
+    if not host:
+        return True
+    if host == 'localhost' or host.endswith(RESTRICTED_SUFFIXES):
+        return True
+    # WAJIB sahkan ia literal IP dahulu - nama domain biasa (cth. google.com) bukan IP
+    try:
+        ipaddress.ip_address(host.split('%', 1)[0])
+    except ValueError:
+        pass
+    else:
+        return not is_public_ip(host)
+    # Bentuk IP kabur yang diterima oleh inet_aton: nombor perpuluhan, hex atau oktal
+    if re.fullmatch(r'(0x[0-9a-f]+|[0-9]+)(\.(0x[0-9a-f]+|[0-9]+)){0,3}', host):
+        return True
+    return False
+
+
+def is_safe_fetch_url(url, allow_unresolved=False):
+    """True jika URL http/https menghala HANYA ke alamat IP awam.
+    Semua alamat daripada getaddrinfo() diperiksa (elak hos yang ada rekod awam + peribadi).
+    allow_unresolved=True: hos yang tidak dapat di-resolve tidak dianggap berbahaya
+    (ia memang tidak boleh dicapai); digunakan oleh pengimbas supaya laman mati
+    dilaporkan sebagai 'Unverified', bukan 'rangkaian dalaman'."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        return False
+    host = parsed.hostname
+    if is_restricted_hostname(host):
+        return False
+    try:
+        port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, ValueError, OSError):
+        return allow_unresolved
+    if not infos:
+        return allow_unresolved
+    return all(is_public_ip(info[4][0]) for info in infos)
+
+
+def _safe_get(url, verify=True, timeout=None):
+    """requests.get yang selamat:
+    - redirect diikuti secara manual (maks MAX_REDIRECTS) dan SETIAP lompatan disemak SSRF
+    - kandungan distrim dan dihadkan kepada MAX_HTML_BYTES
+    Pulangkan objek Response (dengan .history) atau None jika disekat."""
+    history = []
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        if not is_safe_fetch_url(current):
+            return None
+        r = requests.get(current, headers=HEADERS, timeout=timeout or HTTP_TIMEOUT, verify=verify,
+                         allow_redirects=False, stream=True)
+        location = r.headers.get('Location')
+        if r.status_code in REDIRECT_CODES and location:
+            r.close()
+            history.append(r)
+            current = urljoin(current, location)
+            continue
+        body = bytearray()
+        try:
+            for chunk in r.iter_content(chunk_size=65536):
+                body.extend(chunk)
+                if len(body) >= MAX_HTML_BYTES:
+                    del body[MAX_HTML_BYTES:]
+                    break
+        finally:
+            r.close()
+        r._content = bytes(body)
+        r._content_consumed = True
+        r.history = history
+        return r
+    return None    # terlalu banyak redirect
+
+
+# ----------------------------------------------------------------------
+# Cache TTL (thread-safe) untuk carian luaran yang perlahan: Tranco & tarikh pendaftaran domain
+# ----------------------------------------------------------------------
+CACHE_TTL = 24 * 60 * 60     # 24 jam
+CACHE_MAX_ENTRIES = 2000
+
+
+class _TTLCache:
+    def __init__(self, ttl=CACHE_TTL, max_entries=CACHE_MAX_ENTRIES):
+        self.ttl = ttl
+        self.max_entries = max_entries
+        self._data = {}
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            item = self._data.get(key)
+            if item is None:
+                return None
+            expires, value = item
+            if expires < time.monotonic():
+                del self._data[key]
+                return None
+            return value
+
+    def set(self, key, value):
+        with self._lock:
+            if len(self._data) >= self.max_entries:
+                now = time.monotonic()
+                for k in [k for k, (exp, _) in self._data.items() if exp < now]:
+                    del self._data[k]
+                while len(self._data) >= self.max_entries:
+                    self._data.pop(next(iter(self._data)))
+            self._data[key] = (time.monotonic() + self.ttl, value)
+
+    def clear(self):
+        with self._lock:
+            self._data.clear()
+
+
+_tranco_cache = _TTLCache()
+_reg_cache = _TTLCache()
 
 
 def _first(value):
@@ -185,12 +331,12 @@ class FeatureExtraction:
         cuba sekali lagi dengan 'http://' supaya laman tanpa HTTPS masih dapat dianalisis
         dan tidak terus dianggap phishing hanya kerana halaman tidak dapat dimuat."""
         try:
-            self.response = requests.get(self.url, headers=HEADERS, timeout=HTTP_TIMEOUT)
+            self.response = _safe_get(self.url)
         except requests.exceptions.SSLError:
             self.ssl_invalid = True
             try:
                 requests.packages.urllib3.disable_warnings()
-                self.response = requests.get(self.url, headers=HEADERS, timeout=HTTP_TIMEOUT, verify=False)
+                self.response = _safe_get(self.url, verify=False)
             except Exception:
                 self.response = None
         except Exception:
@@ -198,8 +344,7 @@ class FeatureExtraction:
 
         if self.response is None and self.urlparse.scheme == 'https':
             try:
-                self.response = requests.get('http://' + self.url[len('https://'):],
-                                             headers=HEADERS, timeout=HTTP_TIMEOUT)
+                self.response = _safe_get('http://' + self.url[len('https://'):])
             except Exception:
                 self.response = None
 
@@ -213,7 +358,7 @@ class FeatureExtraction:
             self._check_tls()
 
     def _check_tls(self):
-        if not self.hostname:
+        if not self.hostname or not is_safe_fetch_url(f'https://{self.hostname}'):
             return
         try:
             ctx = ssl.create_default_context()
@@ -232,6 +377,11 @@ class FeatureExtraction:
     def _lookup_registration(self):
         """Dapatkan tarikh daftar/tamat domain: cuba WHOIS dahulu, kemudian RDAP."""
         if not self.registered_domain or self._host_is_ip():
+            return
+        cached = _reg_cache.get(self.registered_domain)
+        if cached is not None:
+            self.creation_date, self.expiration_date, self.whois_domain = cached
+            self.whois_available = self.creation_date is not None or self.whois_domain is not None
             return
         try:
             w = _whois_pool.submit(whois.whois, self.registered_domain).result(timeout=LOOKUP_TIMEOUT)
@@ -258,10 +408,18 @@ class FeatureExtraction:
                 pass
 
         self.whois_available = self.creation_date is not None or self.whois_domain is not None
+        if self.whois_available:
+            _reg_cache.set(self.registered_domain,
+                           (self.creation_date, self.expiration_date, self.whois_domain))
 
     def _lookup_tranco(self):
         """Ranking trafik laman (Tranco, pengganti Alexa). Rank None = tiada dalam top 1 juta."""
         if not self.registered_domain or self._host_is_ip():
+            return
+        cached = _tranco_cache.get(self.registered_domain)
+        if cached is not None:
+            self.tranco_rank = cached[0]
+            self.tranco_available = True
             return
         api = f'https://tranco-list.eu/api/ranks/domain/{self.registered_domain}'
         r = requests.get(api, headers=HEADERS, timeout=LOOKUP_TIMEOUT)
@@ -272,6 +430,7 @@ class FeatureExtraction:
             ranks = r.json().get('ranks') or []
             self.tranco_rank = ranks[0]['rank'] if ranks else None
             self.tranco_available = True
+            _tranco_cache.set(self.registered_domain, (self.tranco_rank,))
 
     # ------------------------------------------------------------------
     # Fungsi bantuan

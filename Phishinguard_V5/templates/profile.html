@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!----------------------------- CSS ----------------------------->
-    <link href="static/css/profile.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/profile.css') }}" rel="stylesheet">
 
     <!------------------------- Boxicons CSS ------------------------>
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
@@ -306,12 +306,15 @@
 <!-- End of USER PROFILE section -->
 
 
-<script src="static/js/script.js"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
 
 <script>
     function logout() {
         // Create a new form element
         var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
         form.method = 'POST';
         form.action = '/logout'; // Specify the logout route in Flask
     

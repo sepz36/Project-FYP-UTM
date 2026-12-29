@@ -1,11 +1,17 @@
 import numpy as np
 import pickle
-import sqlite3
 import os
 import re
-from feature import FeatureExtraction
+from urllib.parse import urlparse
 
-DATABASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database.db')
+import database as db
+from feature import FeatureExtraction, is_safe_fetch_url
+
+# Had panjang URL yang diterima (elak input besar yang membazir memori)
+MAX_URL_LENGTH = 2048
+
+# Jenis padanan yang BUKAN keputusan imbasan sebenar - tidak disimpan ke Activity/Blacklist
+NON_RECORDED_MATCHES = {"Invalid", "Blocked-SSRF"}
 
 # Had peratus phishing (model ML) untuk URL dimasukkan ke Blacklist secara automatik.
 # Keputusan di bawah had ini masih disekat, tetapi tidak disimpan kekal dalam Blacklist.
@@ -76,6 +82,33 @@ def normalize_url(url):
         url = 'https://' + url
     return url
 
+# Input yang bermula dengan skema selain http/https (cth. "javascript:", "file:", "data:", "mailto:").
+# "example.com:8080" BUKAN skema kerana selepas ':' ialah nombor port.
+_OTHER_SCHEME_RE = re.compile(r'^\s*([a-zA-Z][a-zA-Z0-9+.-]*):(?!\d)')
+
+
+def has_disallowed_scheme(raw_url):
+    m = _OTHER_SCHEME_RE.match(raw_url or '')
+    return bool(m) and m.group(1).lower() not in ('http', 'https')
+
+
+def is_valid_http_url(url):
+    """Hanya terima URL http/https dengan nama hos (sekat javascript:, file:, data:, ftp:, dsb.)."""
+    if not url or len(url) > MAX_URL_LENGTH or any(ch.isspace() for ch in url):
+        return False
+    try:
+        parsed = urlparse(url)
+        parsed.port          # port tidak sah -> ValueError
+    except ValueError:
+        return False
+    return parsed.scheme in ('http', 'https') and bool(parsed.hostname)
+
+
+def should_record(match_type):
+    """True jika keputusan imbasan patut direkod dalam log Activity."""
+    return match_type not in NON_RECORDED_MATCHES
+
+
 def scan_url(url):
     """Imbas URL. Pulangkan (blocked, prediction_label, match_type)."""
     blocked, prediction_label, match_type, _ = scan_url_detailed(url)
@@ -94,56 +127,54 @@ def scan_url_detailed(url):
     # Blacklist mungkin menyimpan URL dengan atau tanpa skema
     no_scheme = re.sub(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', '', url)
 
+    # 0. Validasi skema: hanya http/https
+    if has_disallowed_scheme(raw_url) or not is_valid_http_url(url):
+        return (False, "Invalid URL. Only http:// and https:// website addresses can be scanned.",
+                "Invalid", None)
+
     # 1. Check Blacklist
-    conn = sqlite3.connect(DATABASE)
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM Blacklist WHERE url IN (?, ?, ?)", (raw_url, url, no_scheme))
-    if cursor.fetchone():
-        blocked = True
-        prediction_label = "Website is BLACKLISTED. High risk detected."
-        match_type = "Blacklist"
+    if db.is_url_blacklisted([raw_url, url, no_scheme]):
+        return (True, "Website is BLACKLISTED. High risk detected.", "Blacklist", None)
+
+    # 2. Check Keywords
+    for word in db.get_keyword_words():
+        if word in url_lower:
+            return (True, f"Website contains suspicious keyword '{word}'. High risk detected.",
+                    "Keyword", None)
+
+    # 3. SSRF guard: jangan benarkan pelayan mengimbas alamat dalaman/peribadi
+    if not is_safe_fetch_url(url):
+        return (False, "This address points to a private or internal network and cannot be scanned.",
+                "Blocked-SSRF", None)
+
+    # 4. Fallback to ML Model
+    if gbc is None:
+        prediction_label = "Detection engine error. Proceed with caution."
+        blocked = False
     else:
-        # 2. Check Keywords
-        cursor.execute("SELECT word FROM Keywords")
-        keywords = [row[0] for row in cursor.fetchall()]
-        for word in keywords:
-            if word in url_lower:
+        try:
+            obj = FeatureExtraction(url)
+            # Laman tidak dapat dihubungi: ciri-ciri jadi -1 kerana tiada data, bukan
+            # kerana phishing. Jangan beri keputusan phishing berdasarkan data kosong.
+            if hasattr(obj, 'is_reachable') and not obj.is_reachable():
+                return (False,
+                        "Website could not be reached, so it cannot be verified. Proceed with caution.",
+                        "Unverified", None)
+            x = np.array(obj.getFeaturesList()).reshape(1,30)
+            y_pro_non_phishing = gbc.predict_proba(x)[0,1]
+            percentage = round(y_pro_non_phishing * 100)
+            unsafe_percentage = 100 - percentage
+
+            if 0 <= percentage < 50:
+                percentage = 100 - percentage
+                prediction_label = f"Website is {percentage:.2f}% unsafe to use..."
                 blocked = True
-                prediction_label = f"Website contains suspicious keyword '{word}'. High risk detected."
-                match_type = "Keyword"
-                break
-        
-        if not blocked:
-            # 3. Fallback to ML Model
-            if gbc is None:
-                prediction_label = "Detection engine error. Proceed with caution."
-                blocked = False
             else:
-                try:
-                    obj = FeatureExtraction(url)
-                    # Laman tidak dapat dihubungi: ciri-ciri jadi -1 kerana tiada data, bukan
-                    # kerana phishing. Jangan beri keputusan phishing berdasarkan data kosong.
-                    if hasattr(obj, 'is_reachable') and not obj.is_reachable():
-                        conn.close()
-                        return (False,
-                                "Website could not be reached, so it cannot be verified. Proceed with caution.",
-                                "Unverified", None)
-                    x = np.array(obj.getFeaturesList()).reshape(1,30)
-                    y_pro_non_phishing = gbc.predict_proba(x)[0,1]
-                    percentage = round(y_pro_non_phishing * 100)
-                    unsafe_percentage = 100 - percentage
+                prediction_label = f"Website is {percentage:.2f}% safe to use..."
+                blocked = False
+        except Exception as e:
+            print(f"Prediction error: {e}")
+            prediction_label = "Detection engine error. Proceed with caution."
+            blocked = False
 
-                    if 0 <= percentage < 50:
-                        percentage = 100 - percentage
-                        prediction_label = f"Website is {percentage:.2f}% unsafe to use..."
-                        blocked = True
-                    else:
-                        prediction_label = f"Website is {percentage:.2f}% safe to use..."
-                        blocked = False
-                except Exception as e:
-                    print(f"Prediction error: {e}")
-                    prediction_label = "Detection engine error. Proceed with caution."
-                    blocked = False
-
-    conn.close()
     return blocked, prediction_label, match_type, unsafe_percentage

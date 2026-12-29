@@ -1,0 +1,3 @@
+# Ujian lokal & CI (pandas diperlukan oleh tests/ untuk membaca phishing.csv)
+-r requirements.txt
+pandas==3.0.2

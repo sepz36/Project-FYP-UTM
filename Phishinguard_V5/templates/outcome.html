@@ -5,7 +5,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link href="static/css/style.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
 
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <style>
@@ -260,7 +260,7 @@
                         <button class="button-url" style="width: 120px; height: 40px; font-size: 14px;"> Scan Again </button>
                     </a>
                     {% if not blocked and url %}
-                        <a href="{{ url }}" target="_blank" style="text-decoration: none;">
+                        <a href="{{ url }}" target="_blank" rel="noopener noreferrer" style="text-decoration: none;">
                             <button class="button-url" style="width: 100px; height: 40px; font-size: 14px;"> Visit </button>
                         </a>
                     {% endif %}
@@ -273,7 +273,7 @@
     
     
 
-    <script src="static/js/script.js"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 
     <script>
         
@@ -300,6 +300,9 @@
         function logout() {
             // Create a new form element
             var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
             form.method = 'POST';
             form.action = '/logout'; // Specify the logout route in Flask
         

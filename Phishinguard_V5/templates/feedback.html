@@ -78,7 +78,7 @@
                             <div class="user-avatar">{{ row[0][0]|upper }}</div>
                             <div>
                                 <div style="font-weight: 600;">{{ row[0] }}</div>
-                                <div class="text-muted" style="font-size: 0.8rem;">{{ row[2] }}</div>
+                                <div class="text-muted" style="font-size: 0.8rem;">{{ row[2]|fmt_dt }}</div>
                             </div>
                         </div>
                         <span class="type-badge">{{ row[3] if row|length > 3 else 'Suggestion' }}</span>

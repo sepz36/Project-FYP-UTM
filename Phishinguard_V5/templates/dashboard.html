@@ -92,7 +92,7 @@
                         <tr>
                             <td><strong>{{ url_info[0] }}</strong></td>
                             <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ url_info[1] }}</td>
-                            <td>{{ url_info[2] }}</td>
+                            <td>{{ url_info[2]|fmt_dt }}</td>
                             <td>
                                 <span class="status-pill {{ 'status-phishing' if url_info[3] == 'phishing' else 'status-legit' }}">
                                     {{ url_info[3]|upper }}
@@ -113,4 +113,4 @@
         </main>
     </div>
 </body>
-</html>
+</html>

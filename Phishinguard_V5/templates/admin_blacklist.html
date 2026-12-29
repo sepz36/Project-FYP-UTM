@@ -260,6 +260,7 @@
                 <h3 style="color: var(--text-color); font-size: 20px; margin-bottom: 15px;">Add to Blacklist</h3>
                 <form action="/admin/add_blacklist" method="POST"
                     style="display: flex; flex-direction: column; gap: 10px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="text" name="url" class="form-input"
                         placeholder="Enter URL to blacklist (e.g. suspicious-site.com)" required>
                     <button type="submit" class="btn-premium">Add URL</button>
@@ -281,9 +282,10 @@
                         {% for item in blacklist %}
                         <tr>
                             <td><code>{{ item[1] }}</code></td>
-                            <td>{{ item[2] }}</td>
+                            <td>{{ item[2]|fmt_dt }}</td>
                             <td>
                                 <form action="/admin/remove_blacklist" method="POST" style="margin: 0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="id" value="{{ item[0] }}">
                                     <button type="submit" class="btn-premium"
                                         style="background: #cf0404; padding: 6px 12px; margin: 0; font-size: 14px; width: auto;">Remove</button>
@@ -301,6 +303,9 @@
     <script>
         function logout() {
             var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
             form.method = 'POST';
             form.action = '/logout';
             var input = document.createElement('input');

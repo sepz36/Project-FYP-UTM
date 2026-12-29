@@ -6,7 +6,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link href="static/css/style.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 
     <style>
@@ -189,7 +189,7 @@
             <div class="result-item">
                 <div class="result-url">{{ result[1] }}</div>
                 <div class="result-info">User: <strong>{{ result[0] }}</strong></div>
-                <div class="result-info">Date: {{ result[2] }}</div>
+                <div class="result-info">Date: {{ result[2]|fmt_dt }}</div>
                 <div>
                     {% if result[3] == 'phishing' %}
                     <span class="result-status status-phishing">PHISHING - BLOCKED</span>
@@ -207,7 +207,7 @@
         </div>
     </section>
 
-    <script src="static/js/script.js"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script>
         function searchPhishing() {
             var query = document.getElementById("searchInput").value;
@@ -218,6 +218,9 @@
 
         function logout() {
             var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
             form.method = 'POST';
             form.action = '/logout';
             var input = document.createElement('input');

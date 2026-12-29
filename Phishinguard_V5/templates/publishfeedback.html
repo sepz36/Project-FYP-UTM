@@ -50,6 +50,7 @@
                     </div>
 
                     <form action="/publishfeedback" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="mb-4">
                             <label class="text-muted mb-2 block" style="display: block; font-size: 0.8rem;">IDENTIFIED AS</label>
                             <input type="text" name="name" class="form-input" value="{{ session['username'] }}" readonly>
@@ -82,4 +83,4 @@
         </main>
     </div>
 </body>
-</html>
+</html>

@@ -25,12 +25,16 @@ Kumpulan ujian:
   8. TestUserFeatures      - imbas URL, feedback, carian, dashboard, profil
      TestChangePassword    - wajib tukar kata laluan selepas admin reset, tukar dari profil
   9. TestExports           - export CSV dan PDF
- 10. TestNotifications     - notifikasi emel admin (daftar pengguna, URL 100% phishing)
- 11. TestOnline            - (pilihan) imbas laman sebenar melalui internet
+ 10. TestNotifications     - notifikasi emel admin melalui Resend (daftar pengguna, URL 100% phishing)
+ 11. TestProductionSecurity - CSRF, rate limit, /health, security headers, validasi signup, zon masa
+ 12. TestSSRFGuard         - sekatan alamat dalaman, redirect & had saiz halaman (feature.py)
+ 13. TestOnline            - (pilihan) imbas laman sebenar melalui internet
 """
 
 import datetime
 import os
+import re
+import socket
 import shutil
 import sys
 import tempfile
@@ -66,26 +70,50 @@ IDX = {name: i for i, name in enumerate(FEATURE_NAMES)}
 
 _TMP_DIR = None
 _ORIGINAL_DB = db.DATABASE
-_ORIGINAL_SCANNER_DB = scanner.DATABASE
-_SMTP_PATCH = None
+_HTTP_PATCH = None
+_DNS_PATCH = None
+_ENV_PATCH = None
 DATASET = None
 PHISHING_ROW = None
 LEGIT_ROW = None
 
 
+# Resolver DNS palsu: ujian tidak memerlukan internet dan keputusan SSRF guard tetap (deterministik).
+# Hos yang disenaraikan di sini menghala ke IP dalaman; hos lain dianggap awam.
+FAKE_DNS = {'internal.test': '10.0.0.7', 'metadata.test': '169.254.169.254', 'mixed.test': None}
+
+
+def fake_getaddrinfo(host, port, *args, **kwargs):
+    host = (host or '').lower()
+    if host == 'mixed.test':        # satu rekod awam + satu rekod peribadi -> mesti disekat
+        ips = ['93.184.216.34', '192.168.1.10']
+    elif host in FAKE_DNS:
+        ips = [FAKE_DNS[host]]
+    elif host.endswith('.invalid'):
+        raise socket.gaierror('Name or service not known')
+    else:
+        ips = ['93.184.216.34']
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, port)) for ip in ips]
+
+
 def setUpModule():
     """Halakan semua modul ke database sementara dan sediakan sampel dataset."""
-    global _TMP_DIR, DATASET, PHISHING_ROW, LEGIT_ROW, _SMTP_PATCH
+    global _TMP_DIR, DATASET, PHISHING_ROW, LEGIT_ROW, _HTTP_PATCH, _DNS_PATCH, _ENV_PATCH
     warnings.simplefilter('ignore')   # unittest menetapkan semula penapis amaran; senyapkan amaran scikit-learn
     _TMP_DIR = tempfile.mkdtemp(prefix='phishinguard_test_')
-    test_db = os.path.join(_TMP_DIR, 'test.db')
-    db.DATABASE = test_db
-    scanner.DATABASE = test_db
+    # Ujian sentiasa guna SQLite sementara, walaupun DATABASE_URL production ada dalam persekitaran
+    _ENV_PATCH = mock.patch.dict(os.environ, {'DATABASE_URL': '', 'RESEND_API_KEY': ''})
+    _ENV_PATCH.start()
+    db.DATABASE = os.path.join(_TMP_DIR, 'test.db')
     app.config['TESTING'] = True
-    # Jangan sekali-kali hantar emel sebenar semasa ujian (walaupun .email_config wujud)
-    _SMTP_PATCH = mock.patch.object(notifier.smtplib, 'SMTP')
-    _SMTP_PATCH.start()
+    app.config['WTF_CSRF_ENABLED'] = False      # CSRF diuji secara khusus dalam TestProductionSecurity
+    app_module.limiter.enabled = False          # rate limit diuji secara khusus dalam TestProductionSecurity
+    # Jangan sekali-kali hantar emel sebenar semasa ujian
+    _HTTP_PATCH = mock.patch.object(notifier.requests, 'post')
+    _HTTP_PATCH.start()
     notifier.SEND_IN_BACKGROUND = False
+    _DNS_PATCH = mock.patch.object(feature.socket, 'getaddrinfo', side_effect=fake_getaddrinfo)
+    _DNS_PATCH.start()
 
     DATASET = pd.read_csv(os.path.join(PROJECT_DIR, 'phishing.csv'))
     X = DATASET.drop(columns=['Index', 'class']).values
@@ -97,10 +125,11 @@ def setUpModule():
 
 
 def tearDownModule():
-    _SMTP_PATCH.stop()
+    _HTTP_PATCH.stop()
+    _DNS_PATCH.stop()
+    _ENV_PATCH.stop()
     notifier.SEND_IN_BACKGROUND = True
     db.DATABASE = _ORIGINAL_DB
-    scanner.DATABASE = _ORIGINAL_SCANNER_DB
     shutil.rmtree(_TMP_DIR, ignore_errors=True)
 
 
@@ -526,13 +555,13 @@ class TestAuthentication(AppTestCase):
 
     def test_signup_creates_user(self):
         r = self.client.post('/signup', data={'username': 'baru', 'email': 'baru@test.my',
-                                              'password': 'pw', 'name': 'Pengguna Baru', 'age': '21'})
+                                              'password': 'pw1234', 'name': 'Pengguna Baru', 'age': '21'})
         self.assertIn(b'Account successfully created', r.data)
         self.assertIsNotNone(db.get_user('baru'))
 
     def test_signup_duplicate_username(self):
         r = self.client.post('/signup', data={'username': 'ali', 'email': 'lain@test.my',
-                                              'password': 'pw', 'name': 'Ali 2', 'age': '21'})
+                                              'password': 'pw1234', 'name': 'Ali 2', 'age': '21'})
         self.assertIn(b'User already exists!', r.data)
 
     def test_login_success(self):
@@ -579,11 +608,18 @@ class TestAuthentication(AppTestCase):
     def test_index_requires_login(self):
         r = self.client.get('/index')
         self.assertEqual(r.status_code, 302)
-        self.assertIn('/landing', r.location)
+        self.assertIn('/login', r.location)
 
     def test_public_pages(self):
-        for path in ('/', '/landing', '/login', '/contact', '/feedback', '/publishfeedback'):
+        for path in ('/', '/landing', '/login', '/contact'):
             self.assertEqual(self.client.get(path).status_code, 200, path)
+
+    def test_guest_redirected_from_protected_pages(self):
+        """v2: tiada lagi akses Guest - dashboard, feedback dan imbasan memerlukan log masuk."""
+        for path in ('/index', '/dashboard', '/feedback', '/publishfeedback', '/profile', '/search?q=a'):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 302, path)
+            self.assertIn('/login', r.location, path)
 
 
 # ======================================================================
@@ -782,10 +818,37 @@ class TestUserFeatures(AppTestCase):
         self.client.post('/error', data={'url': 'https://example.com/verify-account'})
         self.assertEqual(db.get_blacklist(), [])
 
-    def test_guest_scan_logged_as_guest(self):
+    def test_guest_cannot_scan(self):
         with mock.patch.object(scanner, 'FeatureExtraction', fake_feature_extractor(LEGIT_ROW)):
-            self.client.post('/error', data={'url': 'www.example.com'})
-        self.assertEqual(db.get_url_total_counts_each_user('Guest'), 1)
+            r = self.client.post('/error', data={'url': 'www.example.com'})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn('/login', r.location)
+        self.assertEqual(db.get_url_total_counts_each_user('Guest'), 0)
+
+    def test_invalid_scheme_not_recorded(self):
+        self.login_as('ali')
+        r = self.client.post('/error', data={'url': 'javascript:alert(1)'})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'Invalid URL', r.data)
+        self.assertNotIn(b'href="javascript:', r.data)
+        self.assertEqual(db.get_url_total_counts_each_user('ali'), 0)
+        self.assertEqual(db.get_blacklist(), [])
+
+    def test_ssrf_scan_blocked_and_not_recorded(self):
+        self.login_as('ali')
+        for url in ('http://127.0.0.1:5000', 'http://localhost/admin', 'http://internal.test/'):
+            r = self.client.post('/error', data={'url': url})
+            self.assertEqual(r.status_code, 200, url)
+            self.assertIn(b'private or internal network', r.data, url)
+        self.assertEqual(db.get_url_total_counts_each_user('ali'), 0)
+        self.assertEqual(db.get_blacklist(), [])
+
+    def test_outcome_visit_link_is_safe(self):
+        self.login_as('ali')
+        with mock.patch.object(scanner, 'FeatureExtraction', fake_feature_extractor(LEGIT_ROW)):
+            r = self.client.post('/error', data={'url': 'www.example.com'})
+        self.assertIn(b'href="https://www.example.com"', r.data)
+        self.assertIn(b'rel="noopener noreferrer"', r.data)
 
     def test_publish_feedback(self):
         self.login_as('ali')
@@ -934,7 +997,7 @@ class TestExports(AppTestCase):
 # ======================================================================
 # 10. Notifikasi emel admin
 # ======================================================================
-EMAIL_ENV = {'PHISHINGUARD_SMTP_USER': 'sender@test.my', 'PHISHINGUARD_SMTP_PASSWORD': 'app-pass',
+EMAIL_ENV = {'RESEND_API_KEY': 're_test_key', 'RESEND_FROM_EMAIL': 'PhishinGuard <onboarding@resend.dev>',
              'PHISHINGUARD_ADMIN_EMAIL': 'admin@test.my'}
 
 
@@ -944,35 +1007,47 @@ class TestNotifications(AppTestCase):
         super().setUp()
         self.env = mock.patch.dict(os.environ, EMAIL_ENV)
         self.env.start()
-        self.no_file = mock.patch.object(notifier, 'CONFIG_FILE', os.path.join(_TMP_DIR, 'tiada.cfg'))
-        self.no_file.start()
-        self.smtp = notifier.smtplib.SMTP
-        self.smtp.reset_mock()
+        self.post = notifier.requests.post
+        self.post.reset_mock()
+        self.post.side_effect = None
+        self.post.return_value = mock.Mock(status_code=200, text='{"id":"test"}')
 
     def tearDown(self):
-        self.no_file.stop()
         self.env.stop()
 
     def sent_messages(self):
-        server = self.smtp.return_value.__enter__.return_value
-        return [c.args[0] for c in server.send_message.call_args_list]
+        """Senarai payload JSON yang dihantar ke Resend."""
+        return [c.kwargs['json'] for c in self.post.call_args_list]
 
     def test_signup_sends_plain_text_email(self):
-        self.client.post('/signup', data={'username': 'azam', 'email': 'azam@test.my', 'password': 'pw',
+        self.client.post('/signup', data={'username': 'azam', 'email': 'azam@test.my', 'password': 'pw1234',
                                           'name': 'Azam Azman', 'age': '30'})
         msgs = self.sent_messages()
         self.assertEqual(len(msgs), 1)
         msg = msgs[0]
-        self.assertEqual(msg['Subject'], '[PhishinGuard] Pendaftaran Pengguna Baharu: azam')
-        self.assertEqual(msg['To'], 'admin@test.my')
-        self.assertEqual(msg.get_content_type(), 'text/plain')
-        body = msg.get_content()
+        self.assertEqual(msg['subject'], '[PhishinGuard] Pendaftaran Pengguna Baharu: azam')
+        self.assertEqual(msg['to'], ['admin@test.my'])
+        self.assertEqual(msg['from'], 'PhishinGuard <onboarding@resend.dev>')
+        body = msg['text']
         for text in ('Nama Penuh : Azam Azman', 'Username   : azam', 'Emel       : azam@test.my',
                      'Umur       : 30', 'Masa Daftar:', 'Sistem Notifikasi PhishinGuard'):
             self.assertIn(text, body)
 
+    def test_resend_request_format(self):
+        """Emel dihantar ke API Resend melalui HTTPS dengan kunci API dalam header Bearer."""
+        notifier.notify_new_user('A', 'a', 'a@test.my', 20)
+        call = self.post.call_args
+        self.assertEqual(call.args[0], 'https://api.resend.com/emails')
+        self.assertEqual(call.kwargs['headers']['Authorization'], 'Bearer re_test_key')
+        self.assertEqual(call.kwargs['timeout'], 10)
+
+    def test_notifier_has_no_smtp(self):
+        source = open(notifier.__file__, encoding='utf-8').read()
+        self.assertNotIn('smtplib', source)
+        self.assertNotIn('.email_config', source)
+
     def test_duplicate_signup_sends_nothing(self):
-        self.client.post('/signup', data={'username': 'ali', 'email': 'x@test.my', 'password': 'pw',
+        self.client.post('/signup', data={'username': 'ali', 'email': 'x@test.my', 'password': 'pw1234',
                                           'name': 'X', 'age': '20'})
         self.assertEqual(self.sent_messages(), [])
 
@@ -987,8 +1062,8 @@ class TestNotifications(AppTestCase):
     def test_100_percent_phishing_notifies_admin(self):
         msgs = self.scan_with(100)
         self.assertEqual(len(msgs), 1)
-        self.assertIn('100% Phishing', msgs[0]['Subject'])
-        body = msgs[0].get_content()
+        self.assertIn('100% Phishing', msgs[0]['subject'])
+        body = msgs[0]['text']
         self.assertIn('Pengguna   : ali', body)
         self.assertIn('URL        : https://phish-test.com', body)
 
@@ -1006,23 +1081,313 @@ class TestNotifications(AppTestCase):
         self.assertIn(f'{pct}.00% unsafe', label)
 
     def test_missing_config_skips_silently(self):
-        with mock.patch.dict(os.environ, {'PHISHINGUARD_SMTP_PASSWORD': ''}):
+        with mock.patch.dict(os.environ, {'RESEND_API_KEY': ''}):
             self.assertFalse(notifier.notify_new_user('A', 'a', 'a@test.my', 20))
         self.assertEqual(self.sent_messages(), [])
 
-    def test_smtp_failure_does_not_break_signup(self):
-        self.smtp.side_effect = OSError('tiada internet')
+    def test_resend_failure_does_not_break_signup(self):
+        self.post.side_effect = OSError('tiada internet')
         try:
             r = self.client.post('/signup', data={'username': 'baru', 'email': 'baru@test.my',
-                                                  'password': 'pw', 'name': 'Baru', 'age': '20'})
+                                                  'password': 'pw1234', 'name': 'Baru', 'age': '20'})
         finally:
-            self.smtp.side_effect = None
+            self.post.side_effect = None
         self.assertIn(b'Account successfully created', r.data)
         self.assertIsNotNone(db.get_user('baru'))
 
 
 # ======================================================================
-# 11. (Pilihan) Ujian dalam talian - imbas laman sebenar
+# 11. Keselamatan production (v2)
+# ======================================================================
+TEMPLATE_DIR = os.path.join(PROJECT_DIR, 'templates')
+
+
+class TestProductionSecurity(AppTestCase):
+
+    def test_health_ok(self):
+        r = self.client.get('/health')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json(), {'status': 'ok', 'db': 'ok', 'model': 'loaded'})
+
+    def test_health_503_when_model_missing(self):
+        with mock.patch.object(scanner, 'gbc', None):
+            r = self.client.get('/health')
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.get_json()['model'], 'missing')
+
+    def test_health_503_when_db_down(self):
+        with mock.patch.object(db, 'ping', return_value=False):
+            r = self.client.get('/health')
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.get_json()['db'], 'error')
+
+    def test_security_headers(self):
+        r = self.client.get('/login')
+        self.assertEqual(r.headers['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(r.headers['X-Frame-Options'], 'SAMEORIGIN')
+        self.assertIn('Referrer-Policy', r.headers)
+
+    def test_hsts_only_in_production(self):
+        self.assertNotIn('Strict-Transport-Security', self.client.get('/login').headers)
+        with mock.patch.object(app_module, 'IS_PRODUCTION', True):
+            r = self.client.get('/login')
+        self.assertIn('max-age=31536000', r.headers['Strict-Transport-Security'])
+
+    def test_session_cookie_flags(self):
+        self.assertTrue(app.config['SESSION_COOKIE_HTTPONLY'])
+        self.assertEqual(app.config['SESSION_COOKIE_SAMESITE'], 'Lax')
+        self.assertEqual(app.config['PERMANENT_SESSION_LIFETIME'], datetime.timedelta(hours=12))
+
+    def test_production_requires_secret_key(self):
+        with mock.patch.object(app_module, 'IS_PRODUCTION', True), \
+             mock.patch.dict(os.environ, {'PHISHINGUARD_SECRET_KEY': ''}):
+            with self.assertRaises(RuntimeError):
+                app_module.load_secret_key()
+
+    def test_csrf_enforced(self):
+        """POST tanpa token CSRF ditolak (400); dengan token dari borang, log masuk berjaya."""
+        app.config['WTF_CSRF_ENABLED'] = True
+        try:
+            r = self.client.post('/login', data={'username': 'ali', 'password': 'alipass'})
+            self.assertEqual(r.status_code, 400)
+            page = self.client.get('/login').data.decode()
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+            r = self.client.post('/login', data={'username': 'ali', 'password': 'alipass', 'csrf_token': token})
+            self.assertEqual(r.status_code, 302)
+            self.assertIn('/index', r.location)
+        finally:
+            app.config['WTF_CSRF_ENABLED'] = False
+
+    def test_health_exempt_from_csrf_and_login(self):
+        app.config['WTF_CSRF_ENABLED'] = True
+        try:
+            self.assertEqual(self.client.get('/health').status_code, 200)
+        finally:
+            app.config['WTF_CSRF_ENABLED'] = False
+
+    def test_all_post_forms_have_csrf_token(self):
+        """Setiap borang method=POST dalam templates/ mengandungi input csrf_token."""
+        for name in os.listdir(TEMPLATE_DIR):
+            html = open(os.path.join(TEMPLATE_DIR, name), encoding='utf-8').read()
+            for m in re.finditer(r'<form\b[^>]*method="POST"[^>]*>', html, re.I | re.S):
+                following = html[m.end():m.end() + 200]
+                self.assertIn('csrf_token()', following, f'{name}: {m.group(0)[:60]}')
+            # Borang yang dibina oleh JavaScript (cth. Logout) juga mesti membawa token
+            for m in re.finditer(r"document\.createElement\('form'\)", html):
+                self.assertIn('csrf_token()', html[m.end():m.end() + 400], name)
+
+    def test_rate_limit_login(self):
+        app_module.limiter.enabled = True
+        app_module.limiter.reset()
+        try:
+            codes = [self.client.post('/login', data={'username': 'ali', 'password': 'salah'}).status_code
+                     for _ in range(11)]
+        finally:
+            app_module.limiter.reset()
+            app_module.limiter.enabled = False
+        self.assertEqual(codes[:10], [200] * 10)
+        self.assertEqual(codes[10], 429)
+
+    def test_login_clears_old_session(self):
+        """Elak session fixation: data sesi lama dibuang semasa log masuk."""
+        with self.client.session_transaction() as sess:
+            sess['planted'] = 'x'
+        self.client.post('/login', data={'username': 'ali', 'password': 'alipass'})
+        with self.client.session_transaction() as sess:
+            self.assertNotIn('planted', sess)
+            self.assertEqual(sess['username'], 'ali')
+
+    def test_deleted_user_is_logged_out(self):
+        self.login_as('siti')
+        db.delete_user_cascade('siti')
+        r = self.client.get('/index')
+        self.assertEqual(r.status_code, 302)
+        with self.client.session_transaction() as sess:
+            self.assertNotIn('username', sess)
+
+    def signup(self, **overrides):
+        data = {'username': 'pengguna1', 'email': 'p1@test.my', 'password': 'rahsia123',
+                'name': 'Pengguna Satu', 'age': '25'}
+        data.update(overrides)
+        return self.client.post('/signup', data=data)
+
+    def test_signup_validation(self):
+        cases = [({'username': 'ab'}, b'3-32 characters'),
+                 ({'username': 'bad name!'}, b'3-32 characters'),
+                 ({'username': 'Root'}, b'reserved'),
+                 ({'username': 'guest'}, b'reserved'),
+                 ({'email': 'bukan-emel'}, b'valid email'),
+                 ({'email': 'ALI@test.my'}, b'already registered'),
+                 ({'age': '0'}, b'between 1 and 120'),
+                 ({'age': '121'}, b'between 1 and 120'),
+                 ({'age': 'abc'}, b'must be a number'),
+                 ({'password': '12345'}, b'at least 6 characters'),
+                 ({'name': ''}, b'enter your name')]
+        for overrides, message in cases:
+            r = self.signup(**overrides)
+            self.assertIn(message, r.data, overrides)
+        self.assertIsNone(db.get_user('pengguna1'))
+        self.assertIn(b'Account successfully created', self.signup().data)
+        self.assertIsNotNone(db.get_user('pengguna1'))
+
+    def test_fmt_dt_converts_utc_to_myt(self):
+        self.assertEqual(app_module.format_dt('2026-01-01 00:00:00.000000'), '2026-01-01 08:00')
+        aware = datetime.datetime(2026, 1, 1, 16, 30, tzinfo=datetime.timezone.utc)
+        self.assertEqual(app_module.format_dt(aware), '2026-01-02 00:30')
+        self.assertEqual(app_module.format_dt(None), '')
+        with mock.patch.dict(os.environ, {'APP_TIMEZONE': 'UTC'}):
+            self.assertEqual(app_module.format_dt(aware), '2026-01-01 16:30')
+
+    def test_dates_displayed_in_myt(self):
+        db.add_feedback('ali', 'komen masa', 'General')
+        stored = db.get_latest_comments()[0][2]
+        expected = app_module.format_dt(stored).encode()
+        self.login_as('ali')
+        self.assertIn(expected, self.client.get('/feedback').data)
+
+    def test_no_sql_outside_database_layer(self):
+        for module in (app_module, scanner):
+            source = open(module.__file__, encoding='utf-8').read()
+            self.assertNotIn('sqlite3', source, module.__name__)
+            self.assertNotIn('get_db_connection', source, module.__name__)
+
+    def test_migration_enables_rls_on_all_tables(self):
+        sql = open(os.path.join(PROJECT_DIR, 'migrations', '001_init.sql'), encoding='utf-8').read()
+        tables = ('users', 'feedback', 'activity', 'blacklist', 'keywords', 'contactinfo')
+        for t in tables:
+            self.assertIn(f'CREATE TABLE IF NOT EXISTS public.{t}', sql)
+            self.assertIn(f'ALTER TABLE public.{t} ENABLE ROW LEVEL SECURITY;', sql)
+            self.assertIn(f'REVOKE ALL ON TABLE public.{t} FROM anon, authenticated;', sql)
+        self.assertEqual(sql.count('ENABLE ROW LEVEL SECURITY'), 6)
+
+    def test_postgres_placeholder_conversion(self):
+        with mock.patch.dict(os.environ, {'DATABASE_URL': 'postgresql://u:p@host:6543/postgres'}):
+            self.assertTrue(db.is_postgres())
+            self.assertEqual(db._q('SELECT * FROM users WHERE username=? AND id=?'),
+                             'SELECT * FROM users WHERE username=%s AND id=%s')
+        self.assertFalse(db.is_postgres())
+        self.assertEqual(db._q('a=?'), 'a=?')
+
+    def test_pg_pool_disables_prepared_statements(self):
+        source = open(db.__file__, encoding='utf-8').read()
+        self.assertIn('"prepare_threshold": None', source)
+
+    def test_bootstrap_admin(self):
+        env = {'ADMIN_BOOTSTRAP_USERNAME': 'boss', 'ADMIN_BOOTSTRAP_EMAIL': 'boss@test.my',
+               'ADMIN_BOOTSTRAP_PASSWORD': 'KataLaluanKuat123'}
+        with mock.patch.dict(os.environ, env):
+            self.assertTrue(db.bootstrap_admin())
+            self.assertFalse(db.bootstrap_admin())      # sekali sahaja
+        user = db.get_user('boss')
+        self.assertEqual(user[6], 'admin')
+        self.assertTrue(db.verify_password(user[3], 'KataLaluanKuat123'))
+        with mock.patch.dict(os.environ, {'ADMIN_BOOTSTRAP_PASSWORD': ''}):
+            self.assertFalse(db.bootstrap_admin())
+
+    def test_search_treats_wildcards_literally(self):
+        db.log_activity('ali', 'https://abc.com', 'legit', False, 'ML')
+        self.assertEqual(db.search_activity('%'), [])
+        self.assertEqual(len(db.search_activity('ABC')), 1)
+
+
+# ======================================================================
+# 12. SSRF guard & had saiz halaman (feature.py)
+# ======================================================================
+def FakeStreamResponse(status=200, location=None, body=b'<html></html>', url='https://www.example.com'):
+    """Objek requests.Response sebenar dengan kandungan distrim daripada memori (tanpa internet)."""
+    import io
+    r = feature.requests.models.Response()
+    r.status_code = status
+    if location:
+        r.headers['Location'] = location
+    r.raw = io.BytesIO(body)
+    r.url = url
+    r.encoding = 'utf-8'
+    return r
+
+
+class TestSSRFGuard(unittest.TestCase):
+
+    def test_restricted_hostnames(self):
+        for host in ('localhost', 'LOCALHOST', '127.0.0.1', '10.1.2.3', '192.168.0.1', '172.16.5.4',
+                     '169.254.169.254', '0.0.0.0', '::1', '[::1]', '::ffff:127.0.0.1', 'printer.local',
+                     'db.internal', '2130706433', '0x7f000001', '0177.0.0.1', ''):
+            self.assertTrue(feature.is_restricted_hostname(host), host)
+
+    def test_normal_domains_not_restricted(self):
+        """Nama domain sah (termasuk yang bermula dengan nombor) TIDAK disekat."""
+        for host in ('google.com', 'www.ppj.gov.my', '8.8.8.8', '1password.com', '123.com', 'x.y.z.example'):
+            self.assertFalse(feature.is_restricted_hostname(host), host)
+
+    def test_is_public_ip(self):
+        self.assertTrue(feature.is_public_ip('8.8.8.8'))
+        for ip in ('127.0.0.1', '10.0.0.1', '169.254.1.1', '100.64.0.1', '224.0.0.1', 'bukan-ip'):
+            self.assertFalse(feature.is_public_ip(ip), ip)
+
+    def test_is_safe_fetch_url(self):
+        self.assertTrue(feature.is_safe_fetch_url('https://www.example.com/login'))
+        for url in ('http://127.0.0.1:5000', 'http://internal.test/', 'http://metadata.test/latest',
+                    'http://mixed.test/', 'file:///etc/passwd', 'javascript:alert(1)', 'ftp://example.com',
+                    'https://dead-site.invalid'):
+            self.assertFalse(feature.is_safe_fetch_url(url), url)
+        # Pengimbas: hos yang tidak wujud bukan 'rangkaian dalaman' (akan jadi Unverified)
+        self.assertTrue(feature.is_safe_fetch_url('https://dead-site.invalid', allow_unresolved=True))
+        self.assertFalse(feature.is_safe_fetch_url('http://internal.test/', allow_unresolved=True))
+
+    def test_redirect_to_internal_address_blocked(self):
+        responses = [FakeStreamResponse(302, location='http://127.0.0.1/admin')]
+        with mock.patch.object(feature.requests, 'get', side_effect=responses) as get:
+            self.assertIsNone(feature._safe_get('https://www.example.com'))
+        self.assertEqual(get.call_count, 1)        # lompatan ke 127.0.0.1 tidak pernah dibuat
+
+    def test_redirects_followed_and_recorded(self):
+        responses = [FakeStreamResponse(301, location='/new'), FakeStreamResponse(302, location='https://www.example.com/final'),
+                     FakeStreamResponse(200, body=b'<html>ok</html>')]
+        with mock.patch.object(feature.requests, 'get', side_effect=responses) as get:
+            r = feature._safe_get('https://www.example.com/old')
+        self.assertEqual(r.text, '<html>ok</html>')
+        self.assertEqual(len(r.history), 2)
+        self.assertEqual(get.call_args_list[1].args[0], 'https://www.example.com/new')
+        for call in get.call_args_list:
+            self.assertFalse(call.kwargs['allow_redirects'])
+
+    def test_too_many_redirects(self):
+        loop = [FakeStreamResponse(302, location='https://www.example.com/x') for _ in range(10)]
+        with mock.patch.object(feature.requests, 'get', side_effect=loop) as get:
+            self.assertIsNone(feature._safe_get('https://www.example.com/x'))
+        self.assertEqual(get.call_count, feature.MAX_REDIRECTS + 1)
+
+    def test_body_capped_at_2mb(self):
+        big = FakeStreamResponse(200, body=b'a' * (3 * 1024 * 1024))
+        with mock.patch.object(feature.requests, 'get', return_value=big):
+            r = feature._safe_get('https://www.example.com')
+        self.assertEqual(len(r.content), feature.MAX_HTML_BYTES)
+        self.assertTrue(big.raw.closed)
+
+    def test_scanner_blocks_internal_and_invalid(self):
+        reset_database()
+        _, label, match, _ = scanner.scan_url_detailed('http://127.0.0.1:5000')
+        self.assertEqual(match, 'Blocked-SSRF')
+        self.assertIn('private or internal network', label)
+        for url in ('javascript:alert(1)', 'file:///etc/passwd', 'ftp://example.com/x', 'http://'):
+            self.assertEqual(scanner.scan_url_detailed(url)[2], 'Invalid', url)
+        self.assertFalse(scanner.should_record('Invalid'))
+        self.assertFalse(scanner.should_record('Blocked-SSRF'))
+        self.assertTrue(scanner.should_record('ML'))
+
+    def test_ttl_cache(self):
+        cache = feature._TTLCache(ttl=60, max_entries=2)
+        cache.set('a', 1)
+        cache.set('b', 2)
+        cache.set('c', 3)                   # melebihi had -> entri tertua dibuang
+        self.assertIsNone(cache.get('a'))
+        self.assertEqual(cache.get('c'), 3)
+        with mock.patch.object(feature.time, 'monotonic', return_value=feature.time.monotonic() + 120):
+            self.assertIsNone(cache.get('c'))   # tamat tempoh
+
+
+# ======================================================================
+# 13. (Pilihan) Ujian dalam talian - imbas laman sebenar
 # ======================================================================
 @unittest.skipUnless(os.environ.get('PHISHINGUARD_ONLINE') == '1',
                      'Ujian dalam talian dilangkau (tetapkan PHISHINGUARD_ONLINE=1 untuk jalankan)')

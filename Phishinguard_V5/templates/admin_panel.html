@@ -503,6 +503,7 @@
                                     <span class="role-badge role-{{ current_role }}">{{ current_role|capitalize }} (You)</span>
                                     {% else %}
                                     <form action="/admin/update_role" method="POST" style="margin:0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="username" value="{{ user[1] }}">
                                         <select name="role" class="form-input role-select role-{{ current_role }}"
                                             data-original="{{ current_role }}"
@@ -516,6 +517,7 @@
                                 <td>
                                     <form action="/admin/reset_password" method="POST"
                                         style="display:flex; gap:6px; margin:0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="username" value="{{ user[1] }}">
                                         <input type="password" name="new_password" class="form-input"
                                             placeholder="New password" style="width:120px;" required>
@@ -527,6 +529,7 @@
                                     <form action="{{ url_for('delete_user', username=user[1]) }}" method="POST"
                                         onsubmit="return confirm('Delete this user and all their data?')"
                                         style="margin:0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn-icon" title="Delete"><i
                                                 class='bx bxs-trash'></i></button>
                                     </form>
@@ -572,10 +575,11 @@
                                     style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                                     {{ f[4] }}</td>
                                 <td><span class="badge badge-neutral">{{ f[5] }}</span></td>
-                                <td style="white-space:nowrap; font-size:12px;">{{ f[3][:16] }}</td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ f[3]|fmt_dt }}</td>
                                 <td>
                                     <form action="{{ url_for('delete_feedback', id=f[0]) }}" method="POST"
                                         style="margin:0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn-icon"><i class='bx bxs-trash'></i></button>
                                     </form>
                                 </td>
@@ -616,7 +620,7 @@
                                 <td
                                     style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                                     {{ log[1] }}</td>
-                                <td style="white-space:nowrap; font-size:12px;">{{ log[2][:16] }}</td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ log[2]|fmt_dt }}</td>
                                 <td>
                                     <span
                                         class="badge {{ 'badge-danger' if log[3] == 'phishing' else 'badge-success' }}">
@@ -646,6 +650,7 @@
                     </div>
                     <!-- Add URL Form -->
                     <form action="/admin/add_blacklist" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="add-row">
                             <input type="text" name="url" class="form-input"
                                 placeholder="Enter URL to blacklist (e.g. http://phishing-site.com)" required>
@@ -667,9 +672,10 @@
                             <tr>
                                 <td style="width:40px; opacity:0.5;">{{ loop.index }}</td>
                                 <td><code>{{ item[1] }}</code></td>
-                                <td style="white-space:nowrap; font-size:12px;">{{ item[2][:16] }}</td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ item[2]|fmt_dt }}</td>
                                 <td>
                                     <form action="/admin/remove_blacklist" method="POST" style="margin:0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="id" value="{{ item[0] }}">
                                         <button type="submit" class="btn-icon" title="Remove"><i
                                                 class='bx bxs-trash'></i></button>
@@ -702,6 +708,7 @@
                     </p>
                     <!-- Add Keyword Form -->
                     <form action="/admin/add_keyword" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="add-row">
                             <input type="text" name="keyword" class="form-input"
                                 placeholder="Enter keyword (e.g. paypal-login, secure-bank-update)" required>
@@ -723,10 +730,11 @@
                             <tr>
                                 <td style="width:40px; opacity:0.5;">{{ loop.index }}</td>
                                 <td><code>{{ item[1] }}</code></td>
-                                <td style="white-space:nowrap; font-size:12px;">{{ item[2][:16] }}</td>
+                                <td style="white-space:nowrap; font-size:12px;">{{ item[2]|fmt_dt }}</td>
                                 <td>
                                     <form action="/admin/remove_keyword" method="POST" style="margin:0;"
                                         onsubmit="return confirm('Remove this keyword?')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="id" value="{{ item[0] }}">
                                         <button type="submit" class="btn-icon" title="Remove"><i
                                                 class='bx bxs-trash'></i></button>
@@ -760,6 +768,7 @@
                     <div class="contact-saved"><i class='bx bxs-check-circle'></i> Contact information updated.</div>
                     {% endif %}
                     <form action="/admin/update_contact" method="POST" class="contact-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         {% for c in contacts %}
                         <label class="contact-field">
                             <span class="contact-label"><i class="{{ c.icon }}"></i> {{ c.label }}</span>
@@ -798,6 +807,9 @@
 
         function logout() {
             var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
             form.method = 'POST';
             form.action = '/logout';
             var input = document.createElement('input');

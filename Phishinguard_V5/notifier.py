@@ -1,74 +1,82 @@
-"""Notifikasi emel kepada admin PhishinGuard (teks biasa, melalui Gmail SMTP).
+"""Notifikasi emel kepada admin PhishinGuard melalui Resend HTTPS API.
 
-Tetapan dibaca daripada pembolehubah persekitaran; jika tiada, daripada fail
-.email_config (format KEY=VALUE, satu baris setiap tetapan) dalam folder projek:
+Port SMTP (587/465) sering disekat di platform awan (Railway), jadi emel dihantar
+melalui HTTPS ke https://api.resend.com/emails. Tetapan dibaca daripada
+pembolehubah persekitaran SAHAJA (tiada fail konfigurasi dalam folder projek):
 
-    PHISHINGUARD_SMTP_USER      emel Gmail penghantar, cth. akaun.anda@gmail.com
-    PHISHINGUARD_SMTP_PASSWORD  Gmail App Password 16 aksara (BUKAN kata laluan biasa)
-    PHISHINGUARD_ADMIN_EMAIL    emel admin penerima notifikasi
-    PHISHINGUARD_SMTP_HOST      (pilihan) lalai smtp.gmail.com
-    PHISHINGUARD_SMTP_PORT      (pilihan) lalai 587
+    RESEND_API_KEY            kunci API Resend (bermula dengan re_)
+    RESEND_FROM_EMAIL         penghantar, cth. "PhishinGuard <onboarding@resend.dev>"
+    PHISHINGUARD_ADMIN_EMAIL  emel admin penerima notifikasi
+    APP_TIMEZONE              (pilihan) zon masa dalam emel, lalai Asia/Kuala_Lumpur
 
 Jika tetapan tidak lengkap, notifikasi dilangkau secara senyap supaya sistem tetap
-berfungsi seperti biasa. Emel dihantar dalam thread berasingan supaya pengguna tidak
-perlu menunggu SMTP, dan sebarang ralat penghantaran hanya dicetak ke konsol.
+berfungsi. Emel dihantar oleh thread pool (2 pekerja) supaya pengguna tidak perlu
+menunggu, dan sebarang ralat penghantaran hanya dicetak ke log.
 """
 import datetime
 import os
-import smtplib
-import threading
-from email.message import EmailMessage
+from concurrent.futures import ThreadPoolExecutor
+from zoneinfo import ZoneInfo
 
-CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.email_config')
+import requests
+
+RESEND_API_URL = 'https://api.resend.com/emails'
+RESEND_TIMEOUT = 10    # saat
 TIME_FORMAT = '%d-%m-%Y %H:%M:%S'
+DEFAULT_FROM = 'PhishinGuard <onboarding@resend.dev>'
 
 # Boleh ditukar kepada False (cth. semasa ujian) supaya emel dihantar serta-merta
 SEND_IN_BACKGROUND = True
 
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='notifier')
+
 
 def load_config():
-    """Gabungkan tetapan daripada fail .email_config dan pembolehubah persekitaran (env lebih diutamakan)."""
-    config = {}
-    if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE, encoding='utf-8') as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith('#') and '=' in line:
-                    key, value = line.split('=', 1)
-                    config[key.strip()] = value.strip()
-    for key in ('PHISHINGUARD_SMTP_USER', 'PHISHINGUARD_SMTP_PASSWORD', 'PHISHINGUARD_ADMIN_EMAIL',
-                'PHISHINGUARD_SMTP_HOST', 'PHISHINGUARD_SMTP_PORT'):
-        if os.environ.get(key):
-            config[key] = os.environ[key]
-    return config
+    """Baca tetapan Resend daripada pembolehubah persekitaran."""
+    return {
+        'RESEND_API_KEY': os.environ.get('RESEND_API_KEY', '').strip(),
+        'RESEND_FROM_EMAIL': os.environ.get('RESEND_FROM_EMAIL', '').strip() or DEFAULT_FROM,
+        'PHISHINGUARD_ADMIN_EMAIL': os.environ.get('PHISHINGUARD_ADMIN_EMAIL', '').strip(),
+    }
+
+
+def _now_text():
+    try:
+        tz = ZoneInfo(os.environ.get('APP_TIMEZONE', 'Asia/Kuala_Lumpur'))
+    except Exception:
+        tz = datetime.timezone.utc
+    return datetime.datetime.now(tz).strftime(TIME_FORMAT)
 
 
 def _send(subject, body, config):
-    """Hantar satu emel teks biasa. Ralat ditangkap supaya aplikasi tidak terjejas."""
+    """Hantar satu emel teks biasa melalui Resend. Ralat ditangkap supaya aplikasi tidak terjejas."""
     try:
-        msg = EmailMessage()
-        msg['Subject'] = subject
-        msg['From'] = config['PHISHINGUARD_SMTP_USER']
-        msg['To'] = config['PHISHINGUARD_ADMIN_EMAIL']
-        msg.set_content(body)
-        host = config.get('PHISHINGUARD_SMTP_HOST', 'smtp.gmail.com')
-        port = int(config.get('PHISHINGUARD_SMTP_PORT', 587))
-        with smtplib.SMTP(host, port, timeout=15) as server:
-            server.starttls()
-            server.login(config['PHISHINGUARD_SMTP_USER'], config['PHISHINGUARD_SMTP_PASSWORD'])
-            server.send_message(msg)
+        r = requests.post(
+            RESEND_API_URL,
+            headers={'Authorization': f"Bearer {config['RESEND_API_KEY']}",
+                     'Content-Type': 'application/json'},
+            json={'from': config['RESEND_FROM_EMAIL'],
+                  'to': [config['PHISHINGUARD_ADMIN_EMAIL']],
+                  'subject': subject,
+                  'text': body},
+            timeout=RESEND_TIMEOUT,
+        )
+        if r.status_code >= 300:
+            print(f"[Notifikasi] Resend menolak emel '{subject}': HTTP {r.status_code} {r.text[:300]}")
+            return False
+        return True
     except Exception as e:
         print(f"[Notifikasi] Gagal hantar emel '{subject}': {e}")
+        return False
 
 
 def send_admin_email(subject, body):
     """Hantar emel kepada admin jika tetapan lengkap. Pulangkan True jika emel dijadualkan/dihantar."""
     config = load_config()
-    required = ('PHISHINGUARD_SMTP_USER', 'PHISHINGUARD_SMTP_PASSWORD', 'PHISHINGUARD_ADMIN_EMAIL')
-    if not all(config.get(k) for k in required):
+    if not (config['RESEND_API_KEY'] and config['PHISHINGUARD_ADMIN_EMAIL']):
         return False
     if SEND_IN_BACKGROUND:
-        threading.Thread(target=_send, args=(subject, body, config), daemon=True).start()
+        _executor.submit(_send, subject, body, config)
     else:
         _send(subject, body, config)
     return True
@@ -76,7 +84,7 @@ def send_admin_email(subject, body):
 
 def notify_new_user(name, username, email, age):
     """Notifikasi kepada admin apabila pengguna baharu mendaftar."""
-    now = datetime.datetime.now().strftime(TIME_FORMAT)
+    now = _now_text()
     subject = f"[PhishinGuard] Pendaftaran Pengguna Baharu: {username}"
     body = (
         "Salam Admin,\n"
@@ -100,7 +108,7 @@ def notify_new_user(name, username, email, age):
 
 def notify_phishing_detected(username, url, prediction_label, match_type):
     """Notifikasi kepada admin apabila URL yang diimbas dikesan 100% phishing."""
-    now = datetime.datetime.now().strftime(TIME_FORMAT)
+    now = _now_text()
     subject = f"[PhishinGuard] Amaran: URL 100% Phishing Dikesan oleh {username}"
     body = (
         "Salam Admin,\n"

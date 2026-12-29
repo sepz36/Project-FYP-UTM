@@ -233,3 +233,28 @@ Jika servis ini tidak dapat dihubungi, sistem masih berfungsi. Ciri berkaitan ak
 diberi nilai neutral atau dianggap berisiko. Jika laman yang diimbas itu sendiri tidak dapat
 dihubungi (cth. timeout), keputusan ialah **Unverified**, bukan phishing, dan URL itu tidak
 dimasukkan ke Blacklist. Blacklist automatik hanya untuk URL yang dikesan ML ≥ 90% phishing.
+
+---
+
+## v2 Production (Supabase + Resend + Railway)
+
+| Komponen | Fail |
+|---|---|
+| Skema PostgreSQL + RLS | `migrations/001_init.sql` |
+| Lapisan data (SQLite lokal / PostgreSQL production) | `database.py` |
+| Emel notifikasi (Resend HTTPS API) | `notifier.py` |
+| Imej kontena & Railway | `Dockerfile`, `.dockerignore`, `railway.toml` |
+| Senarai pembolehubah persekitaran | `.env.example` |
+| CI & keep-alive | `../.github/workflows/ci.yml`, `../.github/workflows/keepalive.yml` |
+
+Jalankan ujian lokal:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+```
+
+Tanpa `DATABASE_URL`, aplikasi menggunakan SQLite (`database.db`) seperti sebelum ini.
+Dalam production, semua rahsia dimasukkan di Railway -> Variables (rujuk `.env.example`).

@@ -67,6 +67,9 @@
 <script>
     function logout() {
         var form = document.createElement('form');
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden'; csrfInput.name = 'csrf_token'; csrfInput.value = '{{ csrf_token() }}';
+            form.appendChild(csrfInput);
         form.method = 'POST';
         form.action = '/logout';
         var input = document.createElement('input');
