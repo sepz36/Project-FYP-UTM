@@ -1,0 +1,32 @@
+name: Screenshots PSM2
+on:
+  push:
+    branches: ["shots/psm2"]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r Phishinguard_V5/requirements.txt playwright && python -m playwright install --with-deps chromium
+      - name: Seed + start app
+        working-directory: Phishinguard_V5
+        env: {PHISHINGUARD_SECRET_KEY: demo-key-for-screenshots-only, DATABASE_URL: ""}
+        run: |
+          python ../shots/seed.py
+          nohup gunicorn app:app --worker-class gthread --workers 1 --threads 4 --timeout 120 --bind 127.0.0.1:8080 > ../server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 2; done
+      - run: python shots/shots.py
+      - run: tail -30 server.log
+        if: always()
+      - name: Push screenshots
+        run: |
+          git config user.name "sepz36"; git config user.email "sepz36@users.noreply.github.com"
+          git checkout --orphan shots/psm2-out
+          git rm -rf --cached . > /dev/null
+          git add -f shots/out/*.png
+          git commit -m "Screenshots PSM2"
+          git push -f origin shots/psm2-out
