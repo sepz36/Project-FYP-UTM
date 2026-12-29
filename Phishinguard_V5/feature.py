@@ -152,6 +152,21 @@ def is_safe_fetch_url(url, allow_unresolved=False):
     return all(is_public_ip(info[4][0]) for info in infos)
 
 
+def host_exists(url):
+    """True jika nama hos URL wujud dalam DNS (boleh di-resolve).
+    False bermakna domain itu tidak wujud (atau DNS gagal buat sementara) - bukan phishing."""
+    try:
+        host = urlparse(url).hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    try:
+        return bool(socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP))
+    except (socket.gaierror, UnicodeError, ValueError, OSError):
+        return False
+
+
 def _safe_get(url, verify=True, timeout=None):
     """requests.get yang selamat:
     - redirect diikuti secara manual (maks MAX_REDIRECTS) dan SETIAP lompatan disemak SSRF

@@ -834,6 +834,17 @@ class TestUserFeatures(AppTestCase):
         self.assertEqual(db.get_url_total_counts_each_user('ali'), 0)
         self.assertEqual(db.get_blacklist(), [])
 
+    def test_nonexistent_url_scan_page(self):
+        self.login_as('ali')
+        r = self.client.post('/error', data={'url': 'tiada-laman-ini.invalid'})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'does not exist', r.data)
+        self.assertIn(b'NOT a phishing result', r.data)
+        self.assertIn(b'Scan Again', r.data)
+        self.assertNotIn(b'href="https://tiada-laman-ini.invalid"', r.data)
+        self.assertEqual(db.get_url_total_counts_each_user('ali'), 0)
+        self.assertEqual(db.get_blacklist(), [])
+
     def test_ssrf_scan_blocked_and_not_recorded(self):
         self.login_as('ali')
         for url in ('http://127.0.0.1:5000', 'http://localhost/admin', 'http://internal.test/'):
@@ -1374,6 +1385,26 @@ class TestSSRFGuard(unittest.TestCase):
         self.assertFalse(scanner.should_record('Invalid'))
         self.assertFalse(scanner.should_record('Blocked-SSRF'))
         self.assertTrue(scanner.should_record('ML'))
+
+    def test_host_exists(self):
+        self.assertTrue(feature.host_exists('https://www.example.com'))
+        self.assertFalse(feature.host_exists('https://tiada-laman-ini.invalid'))
+        self.assertFalse(feature.host_exists('https://'))
+
+    def test_nonexistent_domain_is_not_found_not_phishing(self):
+        """Domain yang tidak wujud: 'NotFound', tidak disekat, tidak direkod, model ML tidak dijalankan."""
+        reset_database()
+        with mock.patch.object(scanner, 'FeatureExtraction') as fe:
+            blocked, label, match, pct = scanner.scan_url_detailed('https://tiada-laman-ini.invalid')
+        fe.assert_not_called()
+        self.assertFalse(blocked)
+        self.assertEqual(match, 'NotFound')
+        self.assertIsNone(pct)
+        self.assertIn('does not exist', label)
+        self.assertIn('NOT a phishing', label)
+        self.assertFalse(scanner.should_record('NotFound'))
+        # Nama hos dalaman yang tidak wujud tetap dilaporkan sebagai rangkaian dalaman
+        self.assertEqual(scanner.scan_url_detailed('http://printer.local')[2], 'Blocked-SSRF')
 
     def test_ttl_cache(self):
         cache = feature._TTLCache(ttl=60, max_entries=2)

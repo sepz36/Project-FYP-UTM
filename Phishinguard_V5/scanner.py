@@ -5,13 +5,18 @@ import re
 from urllib.parse import urlparse
 
 import database as db
-from feature import FeatureExtraction, is_safe_fetch_url
+from feature import FeatureExtraction, is_safe_fetch_url, host_exists
 
 # Had panjang URL yang diterima (elak input besar yang membazir memori)
 MAX_URL_LENGTH = 2048
 
 # Jenis padanan yang BUKAN keputusan imbasan sebenar - tidak disimpan ke Activity/Blacklist
-NON_RECORDED_MATCHES = {"Invalid", "Blocked-SSRF"}
+NON_RECORDED_MATCHES = {"Invalid", "Blocked-SSRF", "NotFound"}
+
+NOT_FOUND_LABEL = ("This website does not exist. Please check the address and try again. "
+                   "This is NOT a phishing result.")
+UNREACHABLE_LABEL = ("Website could not be reached right now, so it cannot be verified. "
+                     "This is NOT a phishing result - please try again later.")
 
 # Had peratus phishing (model ML) untuk URL dimasukkan ke Blacklist secara automatik.
 # Keputusan di bawah had ini masih disekat, tetapi tidak disimpan kekal dalam Blacklist.
@@ -143,11 +148,15 @@ def scan_url_detailed(url):
                     "Keyword", None)
 
     # 3. SSRF guard: jangan benarkan pelayan mengimbas alamat dalaman/peribadi
-    if not is_safe_fetch_url(url):
+    if not is_safe_fetch_url(url, allow_unresolved=True):
         return (False, "This address points to a private or internal network and cannot be scanned.",
                 "Blocked-SSRF", None)
 
-    # 4. Fallback to ML Model
+    # 4. Domain tidak wujud (tiada dalam DNS): beritahu pengguna, bukan phishing
+    if not host_exists(url):
+        return (False, NOT_FOUND_LABEL, "NotFound", None)
+
+    # 5. Fallback to ML Model
     if gbc is None:
         prediction_label = "Detection engine error. Proceed with caution."
         blocked = False
@@ -157,9 +166,7 @@ def scan_url_detailed(url):
             # Laman tidak dapat dihubungi: ciri-ciri jadi -1 kerana tiada data, bukan
             # kerana phishing. Jangan beri keputusan phishing berdasarkan data kosong.
             if hasattr(obj, 'is_reachable') and not obj.is_reachable():
-                return (False,
-                        "Website could not be reached, so it cannot be verified. Proceed with caution.",
-                        "Unverified", None)
+                return (False, UNREACHABLE_LABEL, "Unverified", None)
             x = np.array(obj.getFeaturesList()).reshape(1,30)
             y_pro_non_phishing = gbc.predict_proba(x)[0,1]
             percentage = round(y_pro_non_phishing * 100)
