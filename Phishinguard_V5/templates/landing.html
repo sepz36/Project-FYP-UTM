@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishinguard | Advanced Phishing Detection</title>
+    <link href="{{ url_for('static', filename='css/design_system.css') }}" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <style>
+        .hero {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 2rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            width: 150%;
+            height: 150%;
+            background: radial-gradient(circle, rgba(59, 130, 246, 0.1) 0%, transparent 70%);
+            top: -25%;
+            left: -25%;
+            z-index: -1;
+            animation: pulse 10s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            100% {
+                transform: scale(1.1);
+            }
+        }
+
+        .brand-logo {
+            margin-bottom: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .brand-logo img {
+            width: 280px;
+            max-width: 80vw;
+            filter: drop-shadow(0 0 20px rgba(59, 130, 246, 0.5));
+            animation: floatLogo 4s ease-in-out infinite;
+        }
+
+        @keyframes floatLogo {
+
+            0%,
+            100% {
+                transform: translateY(0px);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .hero-subtitle {
+            font-size: 1.25rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin-bottom: 2.5rem;
+            line-height: 1.6;
+        }
+
+        .cta-group {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .floating-icons i {
+            position: absolute;
+            color: var(--primary);
+            opacity: 0.2;
+            font-size: 2rem;
+            z-index: -1;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="hero animate-fade-in">
+        <div class="floating-icons">
+            <i class='bx bxs-shield-alt-2' style="top: 15%; left: 10%;"></i>
+            <i class='bx bxs-lock-alt' style="top: 25%; right: 15%;"></i>
+            <i class='bx bx-bug' style="bottom: 20%; left: 20%;"></i>
+            <i class='bx bxs-check-shield' style="bottom: 15%; right: 10%;"></i>
+        </div>
+
+        <div class="brand-logo">
+            <img src="{{ url_for('static', filename='img/phishinguardlogo.png') }}" alt="PhishinGuard Logo">
+        </div>
+
+        <h1 style="font-size: 3rem; margin-bottom: 1.5rem;">Intelligent Threat Protection</h1>
+
+        <p class="hero-subtitle">
+            The next generation of phishing detection. Using advanced Machine Learning and real-time blacklists to keep
+            your digital identity safe.
+        </p>
+
+        <div class="cta-group">
+            <a href="/login" class="btn-premium">Get Started</a>
+            <!-- <a href="/contact" class="btn-premium btn-outline">Contact Us</a> -->
+        </div>
+
+        <div class="mt-4" style="color: var(--text-muted); font-size: 0.9rem;">
+            Trusted by the Universiti Teknologi Malaysia (UTM) community.
+        </div>
+    </div>
+</body>
+
+</html>

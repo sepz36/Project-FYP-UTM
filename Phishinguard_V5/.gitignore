@@ -1,0 +1,4 @@
+.secret_key
+.venv/
+__pycache__/
+.email_config

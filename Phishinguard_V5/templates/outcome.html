@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link href="static/css/style.css" rel="stylesheet">
+
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <style>
+        .button-url {
+            position: relative;
+            font-size: 10px;
+            left: 4px;
+            border-radius: 20px 20px 20px 20px;
+            transition: .5s;
+            width: 70px;
+            height: 35px;
+            border: none;
+            outline: none;
+            cursor: pointer;
+            background: #72706c;
+            color: #ffffff;
+        }
+
+        .button-url:hover {
+            background: #cf0404;
+        }
+
+        /* ===== Animasi lampu beacon (dipaparkan hanya jika phishing dikesan) ===== */
+        .beacon {
+            position: relative;
+            width: 90px;
+            height: 90px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            margin-bottom: 4px;
+        }
+
+        /* Sinaran cahaya yang berputar di belakang lampu */
+        .beacon-sweep {
+            position: absolute;
+            left: 50%;
+            top: 42%;
+            width: 260px;
+            height: 260px;
+            margin: -130px 0 0 -130px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg,
+                rgba(255, 40, 40, 0) 0deg,
+                rgba(255, 40, 40, .55) 25deg,
+                rgba(255, 40, 40, 0) 55deg,
+                rgba(255, 40, 40, 0) 180deg,
+                rgba(255, 40, 40, .55) 205deg,
+                rgba(255, 40, 40, 0) 235deg);
+            -webkit-mask: radial-gradient(circle, #000 0 30%, transparent 70%);
+                    mask: radial-gradient(circle, #000 0 30%, transparent 70%);
+            animation: beacon-spin 1.2s linear infinite;
+            pointer-events: none;
+        }
+
+        /* Gelombang (ripple) yang mengembang dari lampu */
+        .beacon-ring {
+            position: absolute;
+            left: 50%;
+            top: 42%;
+            width: 50px;
+            height: 50px;
+            margin: -25px 0 0 -25px;
+            border-radius: 50%;
+            border: 3px solid rgba(255, 50, 50, .8);
+            animation: beacon-ripple 1.8s ease-out infinite;
+            pointer-events: none;
+        }
+        .beacon-ring.delay { animation-delay: .9s; }
+
+        /* Kubah lampu */
+        .beacon-dome {
+            position: relative;
+            z-index: 2;
+            width: 50px;
+            height: 42px;
+            border-radius: 25px 25px 6px 6px;
+            background: radial-gradient(circle at 35% 30%, #ffd0d0 0 12%, #ff3b3b 35%, #b00000 100%);
+            animation: beacon-flash .6s ease-in-out infinite alternate;
+        }
+
+        /* Tapak lampu */
+        .beacon-base {
+            position: absolute;
+            bottom: -10px;
+            z-index: 3;
+            width: 70px;
+            height: 12px;
+            border-radius: 4px;
+            background: linear-gradient(#4a4a4a, #222);
+        }
+
+        .phishing-label {
+            color: #fff;
+            text-shadow: 0 0 12px rgba(255, 40, 40, .9);
+            animation: label-pulse 1.2s ease-in-out infinite alternate;
+        }
+
+        /* Kilauan merah di tepi skrin */
+        .alert-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 999;
+            box-shadow: inset 0 0 120px 20px rgba(255, 0, 0, .45);
+            animation: vignette-pulse 1.2s ease-in-out infinite alternate;
+        }
+
+        @keyframes beacon-spin    { to { transform: rotate(360deg); } }
+        @keyframes beacon-ripple  { from { transform: scale(1); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+        @keyframes beacon-flash   {
+            from { box-shadow: 0 0 10px 2px rgba(255, 40, 40, .6); filter: brightness(.85); }
+            to   { box-shadow: 0 0 40px 14px rgba(255, 40, 40, .95); filter: brightness(1.25); }
+        }
+        @keyframes label-pulse    { from { text-shadow: 0 0 6px rgba(255, 40, 40, .5); } to { text-shadow: 0 0 18px rgba(255, 40, 40, 1); } }
+        @keyframes vignette-pulse { from { opacity: .25; } to { opacity: 1; } }
+
+        /* Hormati tetapan "kurangkan animasi" pada peranti pengguna */
+        @media (prefers-reduced-motion: reduce) {
+            .beacon-sweep, .beacon-ring, .beacon-dome, .phishing-label, .alert-vignette { animation: none; }
+            .beacon-ring { display: none; }
+        }
+    </style>
+
+    <title> HOME PAGE </title>
+
+</head>
+<body>
+    <nav class="sidebar close">
+        <header>
+            <div class="image-text">
+                <span class="image">
+        
+                    <img src="{{ url_for('static', filename='img/smallphishinguard.png') }}" alt="logo">
+                </span>
+
+                <div class="text header-text">
+                    <span class="name"> Phishinguard </span>
+                    <span class="profession"> System </span>
+                </div>
+            </div>
+
+            <i class='bx bx-chevron-right toggle'></i>
+        </header>
+
+        <div class="menu-bar">
+            <div class="menu">
+                <li class="search-box">
+                    <i class='bx bx-search icon'></i>
+                    <input type="text" id="searchInput" placeholder="Search for phishing URLs..." onkeypress="if(event.key=='Enter') searchPhishing()">
+                </li>
+                
+                
+                <ul class="menu-links">
+                    <li class="nav-link">
+                        <a href="/index">
+                            <i class='bx bxs-home icon'></i>
+                            <span class="text nav-text"> Home Page </span>
+                        </a>
+                    </li>
+                    {% if session.get('role') == 'admin' or session.get('username') == 'admin' %}
+                    <li class="nav-link">
+                        <a href="/admin_panel">
+                            <i class='bx bxs-lock-alt icon'></i>
+                            <span class="text nav-text"> Admin Panel </span>
+                        </a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-link">
+                        <a href="/profile">
+                            <i class='bx bxs-user icon' ></i>
+                            <span class="text nav-text"> User Profile </span>
+                        </a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/dashboard">
+                            <i class='bx bxs-dashboard icon'></i>
+                            <span class="text nav-text"> Dashboard </span>
+                        </a>
+                    </li>
+
+                    <li class="nav-link">
+                        <a href="/publishfeedback">
+                            <i class='bx bx-list-ul icon'></i>
+                            <span class="text nav-text"> Publish Feedback </span>
+                        </a>
+                    </li>
+                    <li class="nav-link">
+                        <a href="/feedback">
+                            <i class='bx bxs-comment icon'></i>
+                            <span class="text nav-text"> Users Feedback </span>
+                        </a>
+                    </li>
+
+                    <li class="nav-link">
+                        <a href="/contact">
+                            <i class='bx bxs-phone icon' ></i>
+                            <span class="text nav-text"> Contact Us </span>
+                        </a>
+                    </li>
+                </ul>
+
+            </div>
+            
+            <div class="bottom-content">
+                <li class="">
+            
+                    <a href="#" onclick="logout()">
+                        <i class='bx bx-log-out icon'></i>
+                        <span class="text nav-text"> Logout </span>
+                    </a>
+
+                </li>
+
+                <li class="mode">
+                    <div class="sun-moon">
+                        <i class='bx bx-moon icon moon'></i>
+                        <i class='bx bx-sun icon sun'></i>
+                    </div>
+                    <span class="mode-text text"> Dark Mode </span>
+                    <div class="toggle-switch">
+                        <span class="switch"></span>
+                    </div>
+                </li>
+                
+
+            </div>
+        </div>
+    </nav>
+    
+     <section class="home">
+        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; padding-top: 50px;">
+            <div style="margin-bottom: 20px; text-align: center;">
+                <img src="{{ url_for('static', filename='img/phishinguardlogo.png') }}" alt="logo"
+                    style="max-width: 400px; height: auto;">
+            </div>
+            <div style="text-align: center; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 15px;">
+                {% if blocked %}
+                    <div class="alert-vignette" aria-hidden="true"></div>
+                    <div class="beacon" role="img" aria-label="Amaran: phishing dikesan">
+                        <span class="beacon-sweep"></span>
+                        <span class="beacon-ring"></span>
+                        <span class="beacon-ring delay"></span>
+                        <span class="beacon-dome"></span>
+                        <span class="beacon-base"></span>
+                    </div>
+                {% endif %}
+                <h3 class="{{ 'phishing-label' if blocked }}" style="color: white; font-size: 24px; margin: 0;">{{ prediction_label }}</h3>
+                
+                <div style="display: flex; gap: 15px; justify-content: center; align-items: center;">
+                    <a href="/index" style="text-decoration: none;">
+                        <button class="button-url" style="width: 120px; height: 40px; font-size: 14px;"> Scan Again </button>
+                    </a>
+                    {% if not blocked and url %}
+                        <a href="{{ url }}" target="_blank" style="text-decoration: none;">
+                            <button class="button-url" style="width: 100px; height: 40px; font-size: 14px;"> Visit </button>
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+    
+    
+    
+    
+
+    <script src="static/js/script.js"></script>
+
+    <script>
+        
+        let x = '{{xx}}';
+        let num = x*100;
+        if (0<=x && x<0.50){
+            num = 100-num;
+        }
+        let txtx = num.toString();
+        if(x<=1 && x>=0.50){
+            var label = "Website is "+txtx +"% safe to use...";
+            document.getElementById("prediction").innerHTML = label;
+            document.getElementById("button1").style.display="block";
+        }
+        else if (0<=x && x<0.50){
+            var label = "Website is "+txtx +"% unsafe to use..."
+            document.getElementById("prediction").innerHTML = label ;
+            document.getElementById("button2").style.display="block";
+        }
+    
+</script>
+
+    <script>
+        function logout() {
+            // Create a new form element
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout'; // Specify the logout route in Flask
+        
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'logout'; // Specify the name of the POST parameter
+            input.value = 'true'; // Specify the value of the POST parameter
+            form.appendChild(input);
+
+            document.body.appendChild(form);
+            form.submit();
+        }
+        </script>
+
+
+<script>
+    // Array of placeholder texts
+    var placeholders = ["Awareness", "Caution", "Security", "Vigilance", "Diligence"];
+    
+    // Function to rotate through placeholders
+    function rotatePlaceholders() {
+        var index = 0;
+        return function() {
+            document.getElementById("searchInput").setAttribute("placeholder", placeholders[index]);
+            index = (index + 1) % placeholders.length;
+        };
+    }
+    
+    // Rotate placeholders every 3 seconds
+    setInterval(rotatePlaceholders(), 3000);
+</script>
+
+
+</body>
+</html>

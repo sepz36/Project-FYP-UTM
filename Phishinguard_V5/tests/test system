@@ -1,0 +1,5 @@
+1. Aktifkan virtual environment
+.venv\Scripts\Activate.ps1
+
+ 2. Jalankan semua ujian
+ python -m unittest discover -s tests -v
