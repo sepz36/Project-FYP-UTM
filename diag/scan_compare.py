@@ -16,6 +16,7 @@ def run(folder):
     sys.path.insert(0, root)
     os.chdir(root)
     try:
+        import database; database.create_db()
         import feature, scanner
         out = {}
         for u in URLS:
