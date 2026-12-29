@@ -180,7 +180,10 @@ class FeatureExtraction:
     # ------------------------------------------------------------------
     def _fetch_page(self):
         """Muat turun halaman. Jika sijil SSL tidak sah, cuba lagi tanpa verifikasi
-        (supaya HTML masih boleh dianalisis) dan tandakan ssl_invalid."""
+        (supaya HTML masih boleh dianalisis) dan tandakan ssl_invalid.
+        Jika 'https://' gagal sepenuhnya (cth. laman hanya ada HTTP, atau timeout),
+        cuba sekali lagi dengan 'http://' supaya laman tanpa HTTPS masih dapat dianalisis
+        dan tidak terus dianggap phishing hanya kerana halaman tidak dapat dimuat."""
         try:
             self.response = requests.get(self.url, headers=HEADERS, timeout=HTTP_TIMEOUT)
         except requests.exceptions.SSLError:
@@ -192,6 +195,13 @@ class FeatureExtraction:
                 self.response = None
         except Exception:
             self.response = None
+
+        if self.response is None and self.urlparse.scheme == 'https':
+            try:
+                self.response = requests.get('http://' + self.url[len('https://'):],
+                                             headers=HEADERS, timeout=HTTP_TIMEOUT)
+            except Exception:
+                self.response = None
 
         if self.response is not None:
             self.page_ok = True
@@ -283,6 +293,13 @@ class FeatureExtraction:
         if not host:
             return False
         return not (host == self.registered_domain or host.endswith('.' + self.registered_domain))
+
+    def is_reachable(self):
+        """True jika laman dapat dihubungi (HTML dimuat turun, atau pelayan HTTPS hidup).
+        Jika False, kebanyakan ciri menjadi -1 hanya kerana TIADA DATA (timeout, rangkaian
+        lambat, domain mati) - bukan bukti phishing. Keputusan model dalam keadaan ini
+        tidak boleh dipercayai."""
+        return self.page_ok or self.tls_status == 'valid'
 
     def _content_blocked(self):
         """Halaman gagal dimuat turun TETAPI pelayan hidup dengan sijil HTTPS sah - biasanya

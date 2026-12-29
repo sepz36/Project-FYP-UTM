@@ -32,11 +32,12 @@ Setiap bahagian ada:
    │ Lapisan 2: KEYWORD    → ada kata kunci?    → DISEKAT     │
    │ Lapisan 3: MODEL ML                                    │
    │    feature.py → FeatureExtraction → 30 nilai ciri      │
+   │    laman tidak dapat dihubungi?   → UNVERIFIED         │
    │    model.pkl  → predict_proba()   → % selamat          │
    │    < 50% selamat → PHISHING,  ≥ 50% → SELAMAT          │
    └────────┬──────────────────────────────────────────────┘
             ▼
- Jika phishing → URL ditambah ke Blacklist secara automatik
+ Jika ML kesan ≥ 90% phishing → URL ditambah ke Blacklist secara automatik
  Aktiviti direkod dalam database
             │
             ├── Jika model ML kesan 100% phishing → notifier.py emel admin
@@ -58,7 +59,7 @@ Setiap bahagian ada:
 | `notifier.py` | Notifikasi emel kepada admin melalui Gmail SMTP |
 | `.email_config.example` | Contoh tetapan emel (disalin ke `.email_config`, tidak dimasukkan ke git) |
 | `templates/` | Halaman HTML |
-| `tests/test_phishinguard.py` | 110 ujian automatik |
+| `tests/test_phishinguard.py` | 114 ujian automatik |
 
 ---
 
@@ -167,24 +168,25 @@ URL baharu kepada 30 nombor dengan **format yang sama** seperti dalam dataset.
 
 | Fungsi | Baris | Penerangan |
 |---|---|---|
-| `_fetch_page()` | [181](feature.py#L181) | Muat turun halaman (had masa 10 saat). Jika sijil SSL tidak sah, cuba lagi tanpa verifikasi dan tandakan `ssl_invalid`. |
-| `_check_tls()` | [205](feature.py#L205) | Jika laman menyekat bot (cth. Maybank2u), semak sijil HTTPS secara terus. |
-| `_resolve_dns()` | [218](feature.py#L218) | Tukar nama domain kepada alamat IP. |
-| `_lookup_registration()` | [222](feature.py#L222) | Cuba WHOIS dahulu. Jika disekat, guna RDAP (WHOIS melalui HTTPS). |
-| `_lookup_tranco()` | [252](feature.py#L252) | Dapatkan ranking laman dari senarai Tranco (top 1 juta laman dunia). |
+| `_fetch_page()` | [181](feature.py#L181) | Muat turun halaman (had masa 10 saat). Jika sijil SSL tidak sah, cuba lagi tanpa verifikasi dan tandakan `ssl_invalid`. Jika `https://` gagal sepenuhnya (laman tiada HTTPS / timeout), cuba sekali lagi dengan `http://`. |
+| `_check_tls()` | [215](feature.py#L215) | Jika laman menyekat bot (cth. Maybank2u), semak sijil HTTPS secara terus. |
+| `_resolve_dns()` | [228](feature.py#L228) | Tukar nama domain kepada alamat IP. |
+| `_lookup_registration()` | [232](feature.py#L232) | Cuba WHOIS dahulu. Jika disekat, guna RDAP (WHOIS melalui HTTPS). |
+| `_lookup_tranco()` | [262](feature.py#L262) | Dapatkan ranking laman dari senarai Tranco (top 1 juta laman dunia). |
 
 ### 3.3 Fungsi bantuan
 
 | Fungsi | Baris | Penerangan |
 |---|---|---|
-| `_host_is_ip()` | [269](feature.py#L269) | Semak sama ada hostname ialah alamat IP |
-| `_is_external()` | [277](feature.py#L277) | Semak sama ada pautan menghala ke domain lain (pautan relatif dikira dalaman) |
-| `_content_blocked()` | [287](feature.py#L287) | Laman hidup tetapi menyekat bot. Ciri kandungan diberi nilai neutral. |
-| `_ratio_class()` | [294](feature.py#L294) | Tukar peratus kepada 1/0/-1 mengikut nilai ambang |
+| `_host_is_ip()` | [279](feature.py#L279) | Semak sama ada hostname ialah alamat IP |
+| `_is_external()` | [287](feature.py#L287) | Semak sama ada pautan menghala ke domain lain (pautan relatif dikira dalaman) |
+| `is_reachable()` | [297](feature.py#L297) | True jika laman dapat dihubungi (HTML dimuat turun, atau sijil HTTPS sah). Jika False, ciri-ciri bernilai -1 hanya kerana tiada data, jadi `scanner.py` tidak memberi keputusan phishing. |
+| `_content_blocked()` | [304](feature.py#L304) | Laman hidup tetapi menyekat bot. Ciri kandungan diberi nilai neutral. |
+| `_ratio_class()` | [311](feature.py#L311) | Tukar peratus kepada 1/0/-1 mengikut nilai ambang |
 
 ### 3.4 Contoh fungsi ciri untuk ditunjukkan
 
-**Ciri mudah: `UsingIp()`** [feature.py:309](feature.py#L309)
+**Ciri mudah: `UsingIp()`** [feature.py:326](feature.py#L326)
 ```python
 def UsingIp(self):
     return -1 if self._host_is_ip() else 1
@@ -192,12 +194,12 @@ def UsingIp(self):
 > *"Jika URL guna alamat IP seperti http://192.168.1.5/login, ia dianggap phishing (-1) kerana laman
 > sah biasanya guna nama domain."*
 
-**Ciri berasaskan peratus: `AnchorURL()`** [feature.py:399](feature.py#L399)
+**Ciri berasaskan peratus: `AnchorURL()`** [feature.py:416](feature.py#L416)
 > *"Fungsi ini kira berapa peratus pautan dalam halaman yang kosong, '#', javascript, atau ke domain
 > lain. Kurang 31% = legit, 31 hingga 67% = mencurigakan, lebih 67% = phishing. Laman phishing
 > biasanya hanya meniru rupa laman asal, jadi banyak pautannya kosong atau menghala ke laman sebenar."*
 
-**Ciri reputasi: `WebsiteTraffic()`** [feature.py:490](feature.py#L490)
+**Ciri reputasi: `WebsiteTraffic()`** [feature.py:507](feature.py#L507)
 > *"Dataset asal guna ranking Alexa, tetapi Alexa ditutup pada 2022. Saya ganti dengan Tranco, iaitu
 > senarai ranking yang digunakan dalam penyelidikan keselamatan. Laman dalam top 100 ribu = legit,
 > ada ranking = mencurigakan, tiada ranking = phishing."*
@@ -216,25 +218,25 @@ def UsingIp(self):
 
 ## 4. Logik Imbasan (`scanner.py`)
 
-### 4.1 `load_model()`: [scanner.py:26](scanner.py#L26)
+### 4.1 `load_model()`: [scanner.py:39](scanner.py#L39)
 
 **Apa yang dibuat:** muatkan `pickle/model.pkl` sekali sahaja semasa sistem bermula.
-Kelas `SklearnUnpickler` ([baris 10](scanner.py#L10)) menyesuaikan model yang dilatih dengan
+Kelas `SklearnUnpickler` ([baris 23](scanner.py#L23)) menyesuaikan model yang dilatih dengan
 scikit-learn versi lama (1.3.2) supaya boleh digunakan dengan versi baharu (1.8.0).
 
 > *"Model dilatih dengan scikit-learn versi lama. Kelas SklearnUnpickler memetakan nama kelas lama
 > kepada yang baharu supaya model masih boleh dimuatkan tanpa perlu latih semula."*
 
-### 4.2 `normalize_url()`: [scanner.py:57](scanner.py#L57)
+### 4.2 `normalize_url()`: [scanner.py:70](scanner.py#L70)
 
 **Apa yang dibuat:** tambah `https://` jika pengguna tidak menaipnya (cth. `www.ppj.gov.my`).
 
 > *"Tanpa https://, Python tidak dapat mengenal pasti domain, jadi semua ciri gagal dan laman
 > sah tersalah dianggap phishing. Fungsi ini menyelesaikan masalah itu."*
 
-### 4.3 `scan_url_detailed()`: [scanner.py:71](scanner.py#L71) ⭐ **fungsi paling penting**
+### 4.3 `scan_url_detailed()`: [scanner.py:84](scanner.py#L84) ⭐ **fungsi paling penting**
 
-`scan_url()` ([scanner.py:66](scanner.py#L66)) ialah versi ringkas yang memanggil fungsi ini dan
+`scan_url()` ([scanner.py:79](scanner.py#L79)) ialah versi ringkas yang memanggil fungsi ini dan
 memulangkan 3 nilai sahaja. `app.py` guna `scan_url_detailed()` kerana ia perlukan peratus phishing
 untuk notifikasi emel.
 
@@ -247,16 +249,24 @@ untuk notifikasi emel.
    x = np.array(obj.getFeaturesList()).reshape(1, 30)
    y_pro_non_phishing = gbc.predict_proba(x)[0, 1]   # kebarangkalian legit
    ```
+   - Jika laman **tidak dapat dihubungi** (`is_reachable()` = False, cth. timeout) → **UNVERIFIED**:
+     tidak disekat dan tidak dimasukkan ke Blacklist, kerana ciri -1 di sini bermaksud *tiada data*,
+     bukan bukti phishing
    - Kurang 50% legit → **PHISHING** (disekat)
    - 50% ke atas → **SELAMAT**
 4. Pulangkan 4 nilai: `blocked` (True/False), mesej keputusan, lapisan yang mengesan
-   (`Blacklist`/`Keyword`/`ML`), dan `unsafe_percentage` (peratus phishing 0–100 daripada model ML;
-   `None` jika dikesan oleh Blacklist/Keyword atau model gagal).
+   (`Blacklist`/`Keyword`/`ML`/`Unverified`), dan `unsafe_percentage` (peratus phishing 0–100 daripada model ML;
+   `None` jika dikesan oleh Blacklist/Keyword, laman Unverified, atau model gagal).
+
+`should_auto_blacklist()` ([scanner.py:15](scanner.py#L15)) menentukan sama ada URL dimasukkan ke
+Blacklist secara automatik: hanya jika lapisan **ML** mengesan phishing dengan keyakinan
+**≥ 90%** (`AUTO_BLACKLIST_MIN`).
 
 > *"Kenapa tiga lapisan? Blacklist dan Keyword sangat pantas dan tepat untuk ancaman yang sudah
-> diketahui. Model ML pula menangkap URL phishing baharu yang belum ada dalam senarai. Setiap URL
-> phishing yang dikesan oleh ML akan ditambah ke Blacklist secara automatik, jadi imbasan seterusnya
-> lebih pantas."*
+> diketahui. Model ML pula menangkap URL phishing baharu yang belum ada dalam senarai. URL yang
+> dikesan oleh ML dengan keyakinan 90% ke atas ditambah ke Blacklist secara automatik, jadi imbasan
+> seterusnya lebih pantas. Had 90% ini penting: kesilapan sekali (cth. laman sah yang timeout) tidak
+> akan menyekat URL itu selama-lamanya."*
 
 ---
 
@@ -443,7 +453,7 @@ disenaraikan dalam `.gitignore` supaya kata laluan tidak masuk ke repositori.
 python -m unittest discover -s tests -v
 ```
 
-Keputusan dijangka: **`Ran 110 tests ... OK (skipped=2)`** dan **ketepatan model 98.61%**.
+Keputusan dijangka: **`Ran 114 tests ... OK (skipped=2)`** dan **ketepatan model 98.61%**.
 
 Untuk ujian dalam talian juga (imbas Wikipedia dan PPJ sebenar):
 ```powershell
@@ -456,12 +466,12 @@ $env:PHISHINGUARD_ONLINE = "1"; python -m unittest discover -s tests -v
 |---|---|
 | `TestModelDataset` | Dataset ada 30 ciri, model dimuat, ketepatan ≥ 95% |
 | `TestFeatureExtraction` | Setiap ciri bagi nilai betul (cth. URL dengan IP → -1, `microsoft.com` bukan pemendek URL) |
-| `TestScanner` | 3 lapisan berfungsi, dan blacklist disemak sebelum ML |
+| `TestScanner` | 3 lapisan berfungsi, blacklist disemak sebelum ML, laman tidak dapat dihubungi → Unverified (bukan phishing), blacklist automatik hanya untuk ML ≥ 90% |
 | `TestDatabase` | Simpan dan baca pengguna, hash kata laluan (salt, migrasi data lama), blacklist, keyword, aktiviti, feedback |
 | `TestAuthentication` | Daftar, username berulang, log masuk betul/salah, kata laluan di-hash, `secret_key` tidak dalam kod, log keluar |
 | `TestAccessControl` | Pengguna biasa **tidak boleh** guna mana-mana fungsi admin |
 | `TestAdminFunctions` | Tukar role, padam pengguna, reset password, blacklist, keyword (termasuk tab Keywords dalam Admin Panel), contact |
-| `TestUserFeatures` | Imbas URL, feedback, carian (pengguna hanya lihat rekod sendiri) |
+| `TestUserFeatures` | Imbas URL, URL Unverified / padanan Keyword tidak dimasukkan ke Blacklist, feedback, carian (pengguna hanya lihat rekod sendiri) |
 | `TestChangePassword` | Reset oleh admin menanda akaun, log masuk selepas reset dibawa ke Change Password, halaman lain dihalang, tukar berjaya, kata laluan semasa salah, pengesahan tidak sama, terlalu pendek / sama dengan lama, butang di Profile |
 | `TestExports` | Semua CSV dan PDF dijana dengan betul |
 | `TestNotifications` | Emel dihantar semasa daftar (tiada emel jika username berulang), emel dihantar untuk URL 100% phishing sahaja (bukan < 100% atau padanan Blacklist), tetapan tiada → dilangkau, SMTP gagal → pendaftaran tetap berjaya |
@@ -484,11 +494,18 @@ $env:PHISHINGUARD_ONLINE = "1"; python -m unittest discover -s tests -v
 **S: Kenapa model kadang-kadang tersilap pada URL phishing sebenar?**
 > Dataset dibina sekitar 2015. Phishing moden selalu guna domain lama yang digodam, atau HTTPS
 > percuma (Let's Encrypt). Laman begini nampak legit pada ciri dataset. Sebab itu sistem ada lapisan
-> Blacklist dan Keyword, dan URL yang dikesan ditambah ke Blacklist secara automatik.
+> Blacklist dan Keyword, dan URL yang dikesan oleh ML (≥ 90%) ditambah ke Blacklist secara automatik.
 
 **S: Bagaimana jika internet tiada atau servis luaran tidak dapat dihubungi?**
 > Setiap carian rangkaian ada had masa. Jika gagal, ciri berkaitan diberi nilai neutral (0) atau
-> -1. Sistem tetap memberi keputusan dan tidak tergantung.
+> -1. Sistem tetap memberi keputusan dan tidak tergantung. Jika halaman itu sendiri langsung tidak
+> dapat dihubungi, keputusan ialah **Unverified** (bukan phishing), kerana model tidak boleh
+> menilai laman tanpa data.
+
+**S: Laman sah tanpa HTTPS, atau laman yang lambat (cth. ppj.gov.my), adakah akan dikira phishing?**
+> Tidak. Jika `https://` gagal, sistem cuba semula dengan `http://` supaya kandungan laman masih
+> dianalisis. Ketiadaan HTTPS hanya satu daripada 30 ciri. Jika laman langsung tidak dapat dihubungi,
+> keputusan ialah Unverified dan URL itu tidak dimasukkan ke Blacklist.
 
 **S: Bagaimana laman bank yang menyekat bot (cth. Maybank2u) tidak tersalah disekat?**
 > Jika halaman gagal dimuat turun tetapi sijil HTTPS laman itu sah, sistem tahu laman itu hidup
@@ -544,5 +561,5 @@ $env:PHISHINGUARD_ONLINE = "1"; python -m unittest discover -s tests -v
      sudah diisi dan rangkaian tidak menyekat port 587)
 4. **Terangkan kod** (4 min): `scan_url()` dalam `scanner.py` dahulu, kemudian `feature.py`
    (tunjuk 1–2 ciri sebagai contoh).
-5. **Ujian** (1 min): jalankan `python -m unittest discover -s tests -v`, tunjuk **110 ujian lulus**.
+5. **Ujian** (1 min): jalankan `python -m unittest discover -s tests -v`, tunjuk **114 ujian lulus**.
 6. **Kelemahan dan penambahbaikan masa depan** (1 min): rujuk soalan kelemahan dalam Bahagian 9.

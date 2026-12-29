@@ -607,13 +607,18 @@ def export_blacklist():
 
 @app.route("/error", methods=['GET', 'POST'])
 def error():
-    """Imbas URL yang dihantar menggunakan scanner. Jika phishing, URL ditambah ke blacklist. Aktiviti direkod dan keputusan dipaparkan."""
+    """Imbas URL yang dihantar menggunakan scanner. Jika ML kesan phishing >= 90%, URL ditambah ke blacklist. Aktiviti direkod dan keputusan dipaparkan."""
     if request.method == "POST":
         url = request.form["url"]
         blocked, prediction_label, match_type, unsafe_percentage = scanner.scan_url_detailed(url)
         username = session.get('username', 'Guest')
-        url_type = "phishing" if blocked else "legit"
-        if blocked:
+        if match_type == "Unverified":
+            # Laman tidak dapat dihubungi: bukan phishing dan bukan legit, jadi tidak dikira dalam statistik
+            url_type = "unverified"
+        else:
+            url_type = "phishing" if blocked else "legit"
+        # Hanya URL yang dikesan ML dengan keyakinan >= 90% dimasukkan ke Blacklist secara automatik
+        if scanner.should_auto_blacklist(blocked, match_type, unsafe_percentage):
             db.add_to_blacklist(url)
         db.log_activity(username, url, url_type, blocked, match_type)
         # Notifikasi admin hanya jika model ML mengesan URL ini 100% phishing

@@ -7,6 +7,19 @@ from feature import FeatureExtraction
 
 DATABASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database.db')
 
+# Had peratus phishing (model ML) untuk URL dimasukkan ke Blacklist secara automatik.
+# Keputusan di bawah had ini masih disekat, tetapi tidak disimpan kekal dalam Blacklist.
+AUTO_BLACKLIST_MIN = 90
+
+
+def should_auto_blacklist(blocked, match_type, unsafe_percentage):
+    """Hanya URL yang disahkan phishing oleh model ML dengan keyakinan tinggi (dan data
+    lengkap) dimasukkan ke Blacklist secara automatik. Padanan Keyword tidak perlu disimpan
+    (peraturan keyword sendiri sudah menyekatnya), dan keputusan 'Unverified' (laman tidak
+    dapat dihubungi) bukan bukti phishing."""
+    return (blocked and match_type == "ML" and unsafe_percentage is not None
+            and unsafe_percentage >= AUTO_BLACKLIST_MIN)
+
 class SklearnUnpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if module == 'sklearn.ensemble._gb_losses':
@@ -108,6 +121,13 @@ def scan_url_detailed(url):
             else:
                 try:
                     obj = FeatureExtraction(url)
+                    # Laman tidak dapat dihubungi: ciri-ciri jadi -1 kerana tiada data, bukan
+                    # kerana phishing. Jangan beri keputusan phishing berdasarkan data kosong.
+                    if hasattr(obj, 'is_reachable') and not obj.is_reachable():
+                        conn.close()
+                        return (False,
+                                "Website could not be reached, so it cannot be verified. Proceed with caution.",
+                                "Unverified", None)
                     x = np.array(obj.getFeaturesList()).reshape(1,30)
                     y_pro_non_phishing = gbc.predict_proba(x)[0,1]
                     percentage = round(y_pro_non_phishing * 100)

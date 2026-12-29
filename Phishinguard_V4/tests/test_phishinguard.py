@@ -399,6 +399,25 @@ class TestScanner(unittest.TestCase):
         self.assertTrue(blocked)
         self.assertEqual(match, 'Blacklist')
 
+    def test_unreachable_site_is_unverified_not_phishing(self):
+        """Laman tidak dapat dihubungi (timeout/mati): bukan phishing, tetapi 'Unverified'."""
+        class Unreachable(fake_feature_extractor(PHISHING_ROW)):
+            def is_reachable(self):
+                return False
+        with mock.patch.object(scanner, 'FeatureExtraction', Unreachable):
+            blocked, label, match, pct = scanner.scan_url_detailed('https://slow-site.com')
+        self.assertFalse(blocked)
+        self.assertEqual(match, 'Unverified')
+        self.assertIsNone(pct)
+        self.assertIn('cannot be verified', label)
+
+    def test_auto_blacklist_only_confident_ml(self):
+        self.assertTrue(scanner.should_auto_blacklist(True, 'ML', 100))
+        self.assertTrue(scanner.should_auto_blacklist(True, 'ML', 90))
+        self.assertFalse(scanner.should_auto_blacklist(True, 'ML', 60))
+        self.assertFalse(scanner.should_auto_blacklist(True, 'Keyword', None))
+        self.assertFalse(scanner.should_auto_blacklist(False, 'Unverified', None))
+
     def test_model_missing_is_handled(self):
         with mock.patch.object(scanner, 'gbc', None):
             blocked, label, _ = scanner.scan_url('https://example.com')
@@ -745,6 +764,22 @@ class TestUserFeatures(AppTestCase):
             r = self.client.post('/error', data={'url': 'www.example.com'})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(db.get_url_counts_each_user('ali'), (0, 1))
+        self.assertEqual(db.get_blacklist(), [])
+
+    def test_unverified_scan_not_blacklisted(self):
+        """Laman tidak dapat dihubungi tidak dimasukkan ke blacklist."""
+        self.login_as('ali')
+        result = (False, 'Website could not be reached', 'Unverified', None)
+        with mock.patch.object(scanner, 'scan_url_detailed', return_value=result):
+            r = self.client.post('/error', data={'url': 'slow-site.com'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(db.get_blacklist(), [])
+        self.assertEqual(db.get_url_counts_each_user('ali'), (0, 0))
+
+    def test_keyword_match_not_auto_blacklisted(self):
+        self.login_as('ali')
+        db.add_keyword('verify-account')
+        self.client.post('/error', data={'url': 'https://example.com/verify-account'})
         self.assertEqual(db.get_blacklist(), [])
 
     def test_guest_scan_logged_as_guest(self):

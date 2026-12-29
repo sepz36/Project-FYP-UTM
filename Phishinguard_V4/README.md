@@ -160,7 +160,7 @@ Jika fail `.secret_key` dipadam, semua pengguna perlu log masuk semula.
 ├── .email_config.example         # Contoh tetapan emel (salin ke .email_config)
 ├── .email_config                 # Tetapan emel sebenar (jangan kongsi, tidak masuk git)
 ├── requirements.txt              # Senarai library
-├── tests/test_phishinguard.py    # 110 ujian automatik
+├── tests/test_phishinguard.py    # 114 ujian automatik
 ├── PANDUAN_PEMBENTANGAN.md       # Penerangan kod untuk pembentangan
 ├── templates/                    # Halaman HTML (Jinja2)
 └── static/                       # CSS, JavaScript, gambar
@@ -174,7 +174,7 @@ Jika fail `.secret_key` dipadam, semua pengguna perlu log masuk semula.
 python -m unittest discover -s tests -v
 ```
 
-Ada 110 ujian yang meliputi model, 30 ciri URL, imbasan, database, log masuk, tukar kata laluan,
+Ada 114 ujian yang meliputi model, 30 ciri URL, imbasan, database, log masuk, tukar kata laluan,
 kawalan akses admin, export dan notifikasi emel. Ujian guna database sementara (`database.db` tidak diubah) dan tidak
 perlukan internet. Pelayan SMTP disimulasikan, jadi tiada emel sebenar dihantar.
 Keputusan dijangka: `OK (skipped=2)`.
@@ -230,4 +230,6 @@ Sistem menggunakan servis percuma berikut (tiada API key diperlukan):
 | Gmail SMTP | Hantar notifikasi emel kepada admin (perlu App Password, lihat **Langkah 5**) |
 
 Jika servis ini tidak dapat dihubungi, sistem masih berfungsi. Ciri berkaitan akan
-diberi nilai neutral atau dianggap berisiko.
+diberi nilai neutral atau dianggap berisiko. Jika laman yang diimbas itu sendiri tidak dapat
+dihubungi (cth. timeout), keputusan ialah **Unverified**, bukan phishing, dan URL itu tidak
+dimasukkan ke Blacklist. Blacklist automatik hanya untuk URL yang dikesan ML ≥ 90% phishing.
